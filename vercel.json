@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "bash build.sh",
+  "outputDirectory": "release/wwwroot",
+  "rewrites": [
+    {
+      "source": "/((?!_framework/|css/|lib/|BossQuest\\.styles\\.css|favicon\\.png|icon-192\\.png).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/_framework/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
+}

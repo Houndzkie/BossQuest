@@ -5,7 +5,7 @@ var e=!1;const t=async()=>WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,
   "mainAssemblyName": "BossQuest",
   "applicationEnvironment": "Development",
   "resources": {
-    "hash": "sha256-0HeSTb3G79+YqVR0bvVGRjb7vLXTiy+1jSiCckHdSBc=",
+    "hash": "sha256-CVvk8DqO2ba7devtm+0opVLPyM2bS1T3DxQPnJ77qdE=",
     "jsModuleNative": [
       {
         "name": "dotnet.native.6ilbvndvcf.js"
@@ -1242,16 +1242,16 @@ var e=!1;const t=async()=>WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,
       },
       {
         "virtualPath": "BossQuest.wasm",
-        "name": "BossQuest.ambd41v4nr.wasm",
-        "hash": "sha256-7mtmWP6f0K74XzV5dtmZzTmOW64W9C0SINhZccZvD9s=",
+        "name": "BossQuest.zwryd1c0vj.wasm",
+        "hash": "sha256-01Jgql8IYwYMl0u29hKLncHsV70tOa5ruL0vWB3/Vuw=",
         "cache": "force-cache"
       }
     ],
     "pdb": [
       {
         "virtualPath": "BossQuest.pdb",
-        "name": "BossQuest.328uqad6dr.pdb",
-        "hash": "sha256-S5Y834OUolFcOgih9wPeioN+Hn94240a29C1suiVnNU=",
+        "name": "BossQuest.lth1b7hej0.pdb",
+        "hash": "sha256-h/hfswGaFcKZqnmwF8CsuzntvMnKsK/FP7hg5p5oyic=",
         "cache": "force-cache"
       }
     ],

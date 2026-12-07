@@ -1,0 +1,16 @@
+# .NET build artifacts
+bin/
+obj/
+release/
+
+# IDE & OS files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Vercel local CLI state
+.vercel/
