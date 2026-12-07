@@ -127,6 +127,18 @@
                            class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
                 </div>
 
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                        Confirm Password
+                    </label>
+                    <input id="edittextConfirmPassword"
+                           type="password"
+                           @bind="signupConfirmPassword"
+                           autocomplete="new-password"
+                           placeholder="••••••••"
+                           class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
+                </div>
+
                 <div class="pt-2">
                     <button id="buttonSignUp"
                             type="button"
@@ -198,6 +210,7 @@
 
     private string signupUsername = "";
     private string signupPassword = "";
+    private string signupConfirmPassword = "";
     private string? errorMessage;
     private bool isSubmitting;
 
@@ -263,6 +276,12 @@
             errorMessage = "Password must be at least 6 characters.";
             return;
         }
+        if (signupPassword != signupConfirmPassword)
+        {
+            errorMessage = "Passwords do not match.";
+            return;
+        }
+
         isSubmitting = true;
         var (ok, error) = await Game.SignUpWithSupabaseAsync(cleanUser, signupPassword);
         isSubmitting = false;

@@ -86,4 +86,4 @@ For username-only registration to return an authenticated session, disable email
 | **Boss Arena** | `textviewBossHp`, `buttonOpenParty`, `buttonOpenBestiary`, `listCombatLog` | Boss battle views |
 | **Party Lobby** | `buttonCreateParty`, `buttonJoinParty`, `buttonLeaveParty`, `buttonCopyInviteCode` | Co-op lobby |
 | **Shop & Tavern** | `textviewShopGold`, `tabShopAll`..., `buttonBuyItem_{name}`, `buttonEquipItem_{name}` | Shop & Inventory |
-| **Auth Page** | `tabLogin`, `tabSignUp`, `edittextLoginUsername`, `edittextPassword`, `edittextSignupUsername`, `edittextSignupPassword`, `buttonLogin`, `buttonSignUp` | Authentication |
+| **Auth Page** | `tabLogin`, `tabSignUp`, `edittextLoginUsername`, `edittextPassword`, `edittextSignupUsername`, `edittextSignupPassword`, `edittextConfirmPassword`, `buttonLogin`, `buttonSignUp` | Authentication |
