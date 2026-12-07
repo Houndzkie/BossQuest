@@ -78,7 +78,7 @@
 
     private async Task SelectBoss(Guid bossId)
     {
-        Game.SelectBoss(bossId);
+        await Game.SelectBossAsync(bossId);
         await OnClose.InvokeAsync();
     }
 }

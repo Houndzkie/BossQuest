@@ -174,10 +174,10 @@
         InvokeAsync(StateHasChanged);
     }
 
-    private void HandleFocusCompleted()
+    private async void HandleFocusCompleted()
     {
-        Game.CompleteFocusSession();
-        InvokeAsync(StateHasChanged);
+        await Game.CompleteFocusSessionAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     public void Dispose()

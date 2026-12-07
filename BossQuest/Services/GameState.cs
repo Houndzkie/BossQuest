@@ -1,19 +1,29 @@
+using System.Text.Json;
 using BossQuest.Models;
 
 namespace BossQuest.Services;
 
 public class GameState
 {
+    private readonly SupabaseService _supabase;
+
     public event Action? OnStateChanged;
 
-    public CharacterProfile CurrentUser { get; private set; }
+    public bool IsInitialized { get; private set; }
+    public bool IsDemoMode { get; private set; }
+    public bool IsAuthenticated => _supabase.IsAuthenticated;
+    public bool HasAccess => IsAuthenticated || IsDemoMode;
+    public bool IsBusy { get; private set; }
+    public string? LastError { get; set; }
+
+    public CharacterProfile CurrentUser { get; private set; } = new();
     public Party? CurrentParty { get; private set; }
     public BossEncounter? ActiveEncounter { get; private set; }
-    public List<TaskItem> Tasks { get; private set; }
-    public List<CombatLogEntry> CombatLog { get; private set; }
-    public List<Boss> Bosses { get; private set; }
-    public List<ShopItem> ShopItems { get; private set; }
-    public List<InventoryItem> Inventory { get; private set; }
+    public List<TaskItem> Tasks { get; private set; } = new();
+    public List<CombatLogEntry> CombatLog { get; private set; } = new();
+    public List<Boss> Bosses { get; private set; } = new();
+    public List<ShopItem> ShopItems { get; private set; } = new();
+    public List<InventoryItem> Inventory { get; private set; } = new();
     public FocusSession? ActiveFocusSession { get; set; }
 
     // Active buffs
@@ -23,9 +33,330 @@ public class GameState
 
     public static readonly string[] AvailableClasses = { "Warrior", "Mage", "Healer", "Rogue" };
 
-    public GameState()
+    public GameState(SupabaseService supabase)
     {
-        // 1. Current user - Helge, Lv5 Warrior
+        _supabase = supabase;
+        SeedDemoData();
+    }
+
+    public async Task InitializeAsync()
+    {
+        if (IsInitialized) return;
+
+        var hasSession = await _supabase.InitializeSessionAsync();
+        if (hasSession)
+        {
+            IsDemoMode = false;
+            await LoadFromSupabaseAsync();
+        }
+        IsInitialized = true;
+        NotifyStateChanged();
+    }
+
+    public async Task<(bool Ok, string? Error)> SignInWithSupabaseAsync(string email, string password)
+    {
+        LastError = null;
+        var (ok, error) = await _supabase.SignInAsync(email, password);
+        if (!ok) return (false, error);
+
+        IsDemoMode = false;
+        IsInitialized = true;
+        await LoadFromSupabaseAsync();
+        if (!string.IsNullOrWhiteSpace(LastError))
+            return (false, LastError);
+
+        NotifyStateChanged();
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, bool NeedsConfirmation, string? Error)> SignUpWithSupabaseAsync(string email, string password, string username)
+    {
+        LastError = null;
+        var (ok, needsConfirm, error) = await _supabase.SignUpAsync(email, password, username);
+        if (!ok) return (false, false, error);
+
+        if (needsConfirm)
+            return (true, true, null);
+
+        IsDemoMode = false;
+        IsInitialized = true;
+        await LoadFromSupabaseAsync();
+        NotifyStateChanged();
+        return (true, false, null);
+    }
+
+    public void EnterDemoMode()
+    {
+        LastError = null;
+        IsDemoMode = true;
+        IsInitialized = true;
+        SeedDemoData();
+        NotifyStateChanged();
+    }
+
+    public async Task LogoutAsync()
+    {
+        LastError = null;
+        IsDemoMode = false;
+        await _supabase.SignOutAsync();
+        SeedDemoData();
+        IsInitialized = true;
+        NotifyStateChanged();
+    }
+
+    public async Task LoadFromSupabaseAsync()
+    {
+        if (!IsAuthenticated) return;
+
+        try
+        {
+            IsBusy = true;
+            LastError = null;
+
+            var profileDto = await _supabase.GetMyProfileAsync();
+            if (profileDto == null)
+            {
+                LastError = "Profile not found. Make sure supabase_schema.sql has been executed in your Supabase SQL Editor.";
+                return;
+            }
+
+            CurrentUser = MapProfile(profileDto);
+            HasArcaneFocusBuff = ReadGearFlag(profileDto.EquippedGear, "arcane_focus");
+            HasStreakFreezeBuff = ReadGearFlag(profileDto.EquippedGear, "streak_freeze");
+            HasAutoReviveBuff = ReadGearFlag(profileDto.EquippedGear, "auto_revive");
+
+            var bossesTask = _supabase.GetBossesAsync();
+            var shopTask = _supabase.GetShopItemsAsync();
+            var tasksTask = _supabase.GetTasksAsync();
+            var invTask = _supabase.GetInventoryAsync();
+
+            await Task.WhenAll(bossesTask, shopTask, tasksTask, invTask);
+
+            Bosses = bossesTask.Result.Select(b => new Boss
+            {
+                Id = b.Id,
+                Name = b.Name,
+                Description = b.Description ?? "",
+                ImageUrl = b.ImageUrl ?? "/images/bosses/default.png",
+                BaseHp = b.BaseHp,
+                Attack = b.Attack,
+                Tier = b.Tier,
+                XpReward = b.XpReward,
+                GoldReward = b.GoldReward
+            }).ToList();
+
+            ShopItems = shopTask.Result.Select(MapShopItem).ToList();
+            Tasks = tasksTask.Result.Select(MapTask).ToList();
+            Inventory = invTask.Result.Select(i => new InventoryItem
+            {
+                Id = i.Id,
+                UserId = i.UserId,
+                ItemId = i.ItemId,
+                Quantity = i.Quantity,
+                IsEquipped = i.IsEquipped,
+                PurchasedAt = i.PurchasedAt,
+                Item = i.ShopItem != null ? MapShopItem(i.ShopItem) : ShopItems.FirstOrDefault(s => s.Id == i.ItemId)
+            }).ToList();
+
+            if (CurrentUser.PartyId.HasValue)
+            {
+                var partyDto = await _supabase.GetPartyAsync(CurrentUser.PartyId.Value);
+                if (partyDto != null)
+                {
+                    var membersDto = await _supabase.GetPartyMembersAsync(partyDto.Id);
+                    var members = membersDto.Select(MapProfile).ToList();
+                    var encDto = await _supabase.GetActiveEncounterAsync(partyDto.Id);
+                    var logsDto = await _supabase.GetCombatLogsAsync(partyDto.Id);
+
+                    ActiveEncounter = encDto == null ? null : new BossEncounter
+                    {
+                        Id = encDto.Id,
+                        PartyId = encDto.PartyId,
+                        BossId = encDto.BossId,
+                        Boss = Bosses.FirstOrDefault(b => b.Id == encDto.BossId),
+                        CurrentHp = encDto.CurrentHp,
+                        MaxHp = encDto.MaxHp,
+                        IsDefeated = encDto.IsDefeated,
+                        StartedAt = encDto.StartedAt,
+                        DefeatedAt = encDto.DefeatedAt
+                    };
+
+                    CurrentParty = new Party
+                    {
+                        Id = partyDto.Id,
+                        Name = partyDto.Name,
+                        InviteCode = partyDto.InviteCode,
+                        LeaderId = partyDto.LeaderId,
+                        MaxMembers = partyDto.MaxMembers,
+                        ActiveBossId = partyDto.ActiveBossId,
+                        ActiveBoss = ActiveEncounter,
+                        Members = members,
+                        CreatedAt = partyDto.CreatedAt
+                    };
+
+                    CombatLog = logsDto
+                        .AsEnumerable()
+                        .Reverse()
+                        .Select(l => new CombatLogEntry
+                        {
+                            Id = l.Id,
+                            PartyId = l.PartyId,
+                            EncounterId = l.EncounterId,
+                            UserId = l.UserId,
+                            Username = members.FirstOrDefault(m => m.Id == l.UserId)?.Username,
+                            EventType = l.EventType,
+                            Message = l.Message,
+                            Value = l.Value,
+                            CreatedAt = l.CreatedAt
+                        })
+                        .ToList();
+                }
+                else
+                {
+                    CurrentParty = null;
+                    ActiveEncounter = null;
+                    CombatLog = new();
+                }
+            }
+            else
+            {
+                CurrentParty = null;
+                ActiveEncounter = null;
+                CombatLog = new();
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+            NotifyStateChanged();
+        }
+    }
+
+    private async Task RunRemoteAsync(Func<Task> remoteCall)
+    {
+        try
+        {
+            IsBusy = true;
+            LastError = null;
+            await remoteCall();
+            await LoadFromSupabaseAsync();
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            NotifyStateChanged();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ── Async Actions (Supabase when signed in, Demo Mode otherwise) ───────────
+
+    public Task CompleteTaskAsync(Guid taskId)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("complete_task", new { p_task_id = taskId }))
+            : RunLocal(() => CompleteTask(taskId));
+
+    public Task CompleteFocusSessionAsync()
+    {
+        int minutes = ActiveFocusSession?.DurationMinutes ?? 25;
+        string subject = ActiveFocusSession?.SubjectLabel ?? "Deep Focus";
+        if (!IsAuthenticated) return RunLocal(CompleteFocusSession);
+
+        ActiveFocusSession = null;
+        return RunRemoteAsync(() => _supabase.CallRpcAsync("complete_focus_session", new
+        {
+            p_duration_minutes = minutes,
+            p_subject_label = subject
+        }));
+    }
+
+    public Task SimulateBossAttackAsync()
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("retaliate_party"))
+            : RunLocal(SimulateBossAttack);
+
+    public Task StartNewDayAsync()
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("reset_dailies"))
+            : RunLocal(StartNewDay);
+
+    public Task AddTaskAsync(TaskItem task)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CreateTaskAsync(task))
+            : RunLocal(() => AddTask(task));
+
+    public Task UpdateTaskAsync(TaskItem task)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.UpdateTaskAsync(task))
+            : RunLocal(() => UpdateTask(task));
+
+    public Task DeleteTaskAsync(Guid taskId)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.DeleteTaskAsync(taskId))
+            : RunLocal(() => DeleteTask(taskId));
+
+    public Task SelectBossAsync(Guid bossId)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("start_boss_encounter", new { p_boss_id = bossId }))
+            : RunLocal(() => SelectBoss(bossId));
+
+    public Task PurchaseItemAsync(Guid itemId)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("purchase_shop_item", new { p_item_id = itemId }))
+            : RunLocal(() => PurchaseItem(itemId));
+
+    public Task EquipItemAsync(Guid inventoryId)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("use_or_toggle_inventory_item", new { p_inventory_id = inventoryId }))
+            : RunLocal(() => EquipItem(inventoryId));
+
+    public Task UseSkillAsync(string skillName)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("use_class_skill", new { p_skill_name = skillName }))
+            : RunLocal(() => UseSkill(skillName));
+
+    public Task CreatePartyAsync(string name)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("create_party", new { p_name = name }))
+            : RunLocal(() => CreateParty(name));
+
+    public Task JoinPartyAsync(string inviteCode)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("join_party_by_code", new { p_invite_code = inviteCode }))
+            : RunLocal(() => JoinParty(inviteCode));
+
+    public Task LeavePartyAsync()
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("leave_party"))
+            : RunLocal(LeaveParty);
+
+    public Task SetClassAsync(string className)
+        => IsAuthenticated
+            ? RunRemoteAsync(() => _supabase.CallRpcAsync("select_class", new { p_class = className }))
+            : RunLocal(() => SetClass(className));
+
+    private static Task RunLocal(Action action)
+    {
+        action();
+        return Task.CompletedTask;
+    }
+
+    // ── Seed Data & Calculations ────────────────────────────────────────────────
+
+    private void SeedDemoData()
+    {
+        HasArcaneFocusBuff = false;
+        HasStreakFreezeBuff = false;
+        HasAutoReviveBuff = false;
+        ActiveFocusSession = null;
+
         var helgeId = Guid.NewGuid();
         CurrentUser = new CharacterProfile
         {
@@ -44,7 +375,6 @@ public class GameState
             StreakDays = 7
         };
 
-        // 2. Party members
         var ariaId = Guid.NewGuid();
         var rivenId = Guid.NewGuid();
         var mariaId = Guid.NewGuid();
@@ -100,7 +430,6 @@ public class GameState
             StreakDays = 9
         };
 
-        // 3. Party
         var partyId = Guid.NewGuid();
         CurrentParty = new Party
         {
@@ -112,7 +441,6 @@ public class GameState
         };
         CurrentUser.PartyId = partyId;
 
-        // 4. Bosses bestiary
         Bosses = new List<Boss>
         {
             new Boss { Name = "The Procrastination Hydra", Description = "A many-headed beast that grows stronger every hour you delay. Each head whispers 'just five more minutes...'", BaseHp = 800, Attack = 12, Tier = "Normal", XpReward = 150, GoldReward = 80 },
@@ -123,7 +451,6 @@ public class GameState
             new Boss { Name = "Thesis Titan", Description = "An ancient colossus built from citation stacks and literature reviews. Its weak point is the methodology section.", BaseHp = 2000, Attack = 25, Tier = "Legendary", XpReward = 800, GoldReward = 400 }
         };
 
-        // 5. Active encounter - Syntax Error Golem
         var golem = Bosses[2];
         ActiveEncounter = new BossEncounter
         {
@@ -136,22 +463,17 @@ public class GameState
         CurrentParty.ActiveBossId = ActiveEncounter.Id;
         CurrentParty.ActiveBoss = ActiveEncounter;
 
-        // 6. Tasks
         Tasks = new List<TaskItem>
         {
-            // Dailies
             new TaskItem { UserId = helgeId, Title = "Daily Review", Description = "Review today's lecture notes and summarize in Obsidian", TaskType = TaskType.Daily, Difficulty = Difficulty.Easy, CourseLabel = "CS 301", StreakCount = 7 },
             new TaskItem { UserId = helgeId, Title = "Flashcard Drill", Description = "Complete 25 spaced repetition flashcards", TaskType = TaskType.Daily, Difficulty = Difficulty.Easy, CourseLabel = "MATH 240", StreakCount = 5 },
-            new TaskItem { UserId = helgeId, Title = "Class Attendance", Description = "Attend all scheduled university classes on time", TaskType = TaskType.Daily, Difficulty = Difficulty.Easy, StreakCount = 12 },
-            
-            // Quests
+            new TaskItem { UserId = helgeId, Title = "Class Attendance", Description = "Attend all scheduled university classes on time", TaskType = TaskType.Daily, Difficulty = Difficulty.Easy, CourseLabel = "CS 301", StreakCount = 12 },
             new TaskItem { UserId = helgeId, Title = "Finish Automata Problem Set", Description = "Solve questions 1-15 on DFA to NFA and regex equivalence", TaskType = TaskType.Quest, Difficulty = Difficulty.Hard, CourseLabel = "CS 301", DueDate = DateTime.UtcNow.AddDays(2) },
             new TaskItem { UserId = helgeId, Title = "Database Schema Design & ERD", Description = "Build normalized relational schema for the hospital information system", TaskType = TaskType.Quest, Difficulty = Difficulty.Medium, CourseLabel = "CS 302", DueDate = DateTime.UtcNow.AddDays(4) },
             new TaskItem { UserId = helgeId, Title = "Calculus Integration Worksheet", Description = "Solve integration by parts and trigonometric substitution drills", TaskType = TaskType.Quest, Difficulty = Difficulty.Easy, CourseLabel = "MATH 240", DueDate = DateTime.UtcNow.AddDays(1) },
             new TaskItem { UserId = helgeId, Title = "Final Project Architecture Proposal", Description = "Write complete architecture specification with component & sequence diagrams", TaskType = TaskType.Quest, Difficulty = Difficulty.Exam, CourseLabel = "CS 301", DueDate = DateTime.UtcNow.AddDays(6) }
         };
 
-        // 7. Combat Log
         CombatLog = new List<CombatLogEntry>
         {
             new CombatLogEntry { PartyId = partyId, UserId = helgeId, Username = "Helge", EventType = "damage", Message = "Helge dealt 25 DMG with 'Database Normalization Exercise'!", Value = 25, CreatedAt = DateTime.UtcNow.AddHours(-3) },
@@ -163,7 +485,6 @@ public class GameState
             new CombatLogEntry { PartyId = partyId, UserId = helgeId, Username = "Helge", EventType = "skill_use", Message = "Helge activated Power Strike! Next attack deals 1.5x damage!", Value = 0, CreatedAt = DateTime.UtcNow.AddMinutes(-5) }
         };
 
-        // 8. Shop items
         ShopItems = new List<ShopItem>
         {
             new ShopItem { Name = "Wooden Sword", Description = "A humble training blade. Every hero starts somewhere.", Category = "weapon", GoldCost = 0, StatBonus = new Dictionary<string, int> { { "attack", 2 } }, RequiredLevel = 1 },
@@ -180,7 +501,6 @@ public class GameState
             new ShopItem { Name = "Phoenix Feather Cape", Description = "Grants emergency auto-revive if your HP reaches 0.", Category = "shield", GoldCost = 450, StatBonus = new Dictionary<string, int> { { "auto_revive", 1 } }, RequiredLevel = 5, IsConsumable = true }
         };
 
-        // 9. Inventory - Helge starts with Wooden Sword equipped
         Inventory = new List<InventoryItem>
         {
             new InventoryItem { UserId = helgeId, ItemId = ShopItems[0].Id, Item = ShopItems[0], IsEquipped = true, Quantity = 1 },
@@ -201,17 +521,15 @@ public class GameState
         baseDmg += CurrentUser.Attack / 2;
 
         double multiplier = 1.0;
-        // Warrior bonus: +50% damage on Hard/Exam
         if (CurrentUser.Class == "Warrior" && (diff == Difficulty.Hard || diff == Difficulty.Exam))
             multiplier = 1.5;
 
-        // Rogue bonus: +10% damage always
         if (CurrentUser.Class == "Rogue")
             multiplier *= 1.1;
 
         if (isFocus)
         {
-            multiplier *= 1.25; // critical strike
+            multiplier *= 1.25;
             if (CurrentUser.Class == "Mage")
                 multiplier *= 1.3;
         }
@@ -254,10 +572,12 @@ public class GameState
     {
         int baseDmg = minutes >= 50 ? 55 : 30;
         baseDmg += CurrentUser.Attack / 3;
-        double multiplier = 1.25; // critical strike
+        double multiplier = 1.25;
         if (CurrentUser.Class == "Mage") multiplier *= 1.3;
         return (int)(baseDmg * multiplier);
     }
+
+    // ── Local Demo-Mode Mutations ───────────────────────────────────────────────
 
     public void CompleteTask(Guid taskId)
     {
@@ -356,16 +676,14 @@ public class GameState
             var boss = ActiveEncounter.Boss;
             if (boss != null)
             {
-                int xpReward = boss.XpReward;
-                int goldReward = boss.GoldReward;
-                CurrentUser.Xp += xpReward;
-                CurrentUser.Gold += goldReward;
+                CurrentUser.Xp += boss.XpReward;
+                CurrentUser.Gold += boss.GoldReward;
 
                 CombatLog.Add(new CombatLogEntry
                 {
                     PartyId = CurrentParty?.Id ?? Guid.Empty,
                     EventType = "boss_defeat",
-                    Message = $"🏆 {boss.Name} has been SLAIN! Party earned {xpReward} XP and {goldReward} Gold!",
+                    Message = $"🏆 {boss.Name} has been SLAIN! Party earned {boss.XpReward} XP and {boss.GoldReward} Gold!",
                     Value = 0,
                     CreatedAt = DateTime.UtcNow
                 });
@@ -385,9 +703,7 @@ public class GameState
             foreach (var member in CurrentParty.Members)
             {
                 if (member.Id != CurrentUser.Id)
-                {
                     member.Hp = Math.Max(0, member.Hp - attackPower);
-                }
             }
         }
 
@@ -426,9 +742,8 @@ public class GameState
             {
                 CurrentUser.StreakDays = 0;
                 foreach (var missed in missedDailies)
-                {
                     missed.StreakCount = 0;
-                }
+
                 AddCombatLog("boss_attack", $"⚠️ Midnight passed with {missedDailies.Count} incomplete daily habit(s)! Daily streaks reset.");
                 SimulateBossAttack();
             }
@@ -510,7 +825,7 @@ public class GameState
         if (CurrentUser.Level < item.RequiredLevel) return;
 
         var existing = Inventory.FirstOrDefault(i => i.ItemId == itemId);
-        if (existing != null && !item.IsConsumable) return; // already owned non-consumable
+        if (existing != null && !item.IsConsumable) return;
 
         CurrentUser.Gold -= item.GoldCost;
 
@@ -542,7 +857,6 @@ public class GameState
             if (inv.Item.StatBonus.ContainsKey("streak_protection") && HasStreakFreezeBuff) return;
             if (inv.Item.StatBonus.ContainsKey("auto_revive") && HasAutoReviveBuff) return;
 
-            // Use consumable
             foreach (var kvp in inv.Item.StatBonus)
             {
                 switch (kvp.Key)
@@ -572,7 +886,6 @@ public class GameState
         }
         else
         {
-            // Toggle equip
             var sameCategory = Inventory.Where(i => i.Item?.Category == inv.Item.Category && i.Id != inv.Id && i.IsEquipped);
             foreach (var other in sameCategory)
             {
@@ -582,13 +895,9 @@ public class GameState
 
             inv.IsEquipped = !inv.IsEquipped;
             if (inv.IsEquipped)
-            {
                 ApplyStatBonus(inv.Item);
-            }
             else
-            {
                 RemoveStatBonus(inv.Item);
-            }
         }
         NotifyStateChanged();
     }
@@ -628,15 +937,7 @@ public class GameState
             case "Arcane Focus" when CurrentUser.Mp >= 15:
                 CurrentUser.Mp -= 15;
                 HasArcaneFocusBuff = true;
-                CombatLog.Add(new CombatLogEntry
-                {
-                    PartyId = CurrentParty?.Id ?? Guid.Empty,
-                    UserId = CurrentUser.Id,
-                    Username = CurrentUser.Username,
-                    EventType = "skill_use",
-                    Message = $"🔮 {CurrentUser.Username} cast Arcane Focus! Next focus session awards 2x XP!",
-                    CreatedAt = DateTime.UtcNow
-                });
+                AddCombatLog("skill_use", $"🔮 {CurrentUser.Username} cast Arcane Focus! Next focus session awards 2x XP!", 0, CurrentUser.Id, CurrentUser.Username);
                 break;
 
             case "Healing Light" when CurrentUser.Mp >= 20:
@@ -645,32 +946,18 @@ public class GameState
                 {
                     var lowest = CurrentParty.Members.OrderBy(m => (double)m.Hp / m.MaxHp).First();
                     lowest.Hp = Math.Min(lowest.Hp + 20, lowest.MaxHp);
-                    CombatLog.Add(new CombatLogEntry
-                    {
-                        PartyId = CurrentParty.Id,
-                        UserId = CurrentUser.Id,
-                        Username = CurrentUser.Username,
-                        EventType = "heal",
-                        Message = $"💚 {CurrentUser.Username} cast Healing Light on {lowest.Username}, restoring 20 HP!",
-                        Value = 20,
-                        CreatedAt = DateTime.UtcNow
-                    });
+                    AddCombatLog("heal", $"💚 {CurrentUser.Username} cast Healing Light on {lowest.Username}, restoring 20 HP!", 20, CurrentUser.Id, CurrentUser.Username);
+                }
+                else
+                {
+                    CurrentUser.Hp = Math.Min(CurrentUser.Hp + 20, CurrentUser.MaxHp);
                 }
                 break;
 
             case "Gold Rush" when CurrentUser.Mp >= 10:
                 CurrentUser.Mp -= 10;
                 CurrentUser.Gold += 35;
-                CombatLog.Add(new CombatLogEntry
-                {
-                    PartyId = CurrentParty?.Id ?? Guid.Empty,
-                    UserId = CurrentUser.Id,
-                    Username = CurrentUser.Username,
-                    EventType = "skill_use",
-                    Message = $"💰 {CurrentUser.Username} activated Gold Rush and scavenged 35 Gold!",
-                    Value = 35,
-                    CreatedAt = DateTime.UtcNow
-                });
+                AddCombatLog("skill_use", $"💰 {CurrentUser.Username} activated Gold Rush and scavenged 35 Gold!", 35, CurrentUser.Id, CurrentUser.Username);
                 break;
         }
         NotifyStateChanged();
@@ -689,13 +976,7 @@ public class GameState
             Members = new List<CharacterProfile> { CurrentUser }
         };
         CurrentUser.PartyId = newPartyId;
-        CombatLog.Add(new CombatLogEntry
-        {
-            PartyId = newPartyId,
-            EventType = "revive",
-            Message = $"🛡️ Party '{name}' formed by {CurrentUser.Username}!",
-            CreatedAt = DateTime.UtcNow
-        });
+        AddCombatLog("revive", $"🛡️ Party '{name}' formed by {CurrentUser.Username}!");
         NotifyStateChanged();
     }
 
@@ -703,11 +984,8 @@ public class GameState
     {
         if (string.IsNullOrWhiteSpace(inviteCode)) return;
         if (CurrentParty != null && CurrentParty.InviteCode.Equals(inviteCode.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
             return;
-        }
 
-        // Mock joining
         var joinedPartyId = Guid.NewGuid();
         CurrentParty = new Party
         {
@@ -746,28 +1024,21 @@ public class GameState
         NotifyStateChanged();
     }
 
-    public void SignInDemo(string email)
+    private void CheckLevelUp()
     {
-        if (string.IsNullOrWhiteSpace(email)) return;
-
-        var cleanEmail = email.Trim();
-        if (!cleanEmail.Equals("helge@cit.edu", StringComparison.OrdinalIgnoreCase))
+        while (CurrentUser.Xp >= CurrentUser.XpToNext)
         {
-            var namePart = cleanEmail.Split('@')[0];
-            if (!string.IsNullOrWhiteSpace(namePart))
-                CurrentUser.Username = char.ToUpper(namePart[0]) + namePart[1..];
+            CurrentUser.Xp -= CurrentUser.XpToNext;
+            CurrentUser.Level++;
+            CurrentUser.XpToNext = 100 * CurrentUser.Level;
+            CurrentUser.MaxHp += 10;
+            CurrentUser.MaxMp += 5;
+            CurrentUser.Attack += 2;
+            CurrentUser.Hp = CurrentUser.MaxHp;
+            CurrentUser.Mp = CurrentUser.MaxMp;
+
+            AddCombatLog("revive", $"🎉 LEVEL UP! {CurrentUser.Username} reached Level {CurrentUser.Level}! (+10 Max HP, +5 Max MP, +2 ATK)", 0, CurrentUser.Id, CurrentUser.Username);
         }
-
-        AddCombatLog("revive", $"🔑 {CurrentUser.Username} entered the Arena!", 0, CurrentUser.Id, CurrentUser.Username);
-        NotifyStateChanged();
-    }
-
-    public void SignUpNewAdventurer(string username)
-    {
-        if (string.IsNullOrWhiteSpace(username)) return;
-        CurrentUser.Username = username.Trim();
-        AddCombatLog("revive", $"🛡️ Welcome, {CurrentUser.Username}! Your quest begins!", 0, CurrentUser.Id, CurrentUser.Username);
-        NotifyStateChanged();
     }
 
     private void AddCombatLog(string eventType, string message, int value = 0, Guid? userId = null, string? username = null)
@@ -785,29 +1056,71 @@ public class GameState
         });
     }
 
-    private void CheckLevelUp()
-    {
-        while (CurrentUser.Xp >= CurrentUser.XpToNext)
-        {
-            CurrentUser.Xp -= CurrentUser.XpToNext;
-            CurrentUser.Level++;
-            CurrentUser.XpToNext = 100 * CurrentUser.Level;
-            CurrentUser.MaxHp += 10;
-            CurrentUser.MaxMp += 5;
-            CurrentUser.Attack += 2;
-            CurrentUser.Hp = CurrentUser.MaxHp;
-            CurrentUser.Mp = CurrentUser.MaxMp;
+    // ── DTO Mappers ─────────────────────────────────────────────────────────────
 
-            CombatLog.Add(new CombatLogEntry
-            {
-                PartyId = CurrentParty?.Id ?? Guid.Empty,
-                UserId = CurrentUser.Id,
-                Username = CurrentUser.Username,
-                EventType = "revive",
-                Message = $"🎉 LEVEL UP! {CurrentUser.Username} reached Level {CurrentUser.Level}! (+10 Max HP, +5 Max MP, +2 ATK)",
-                CreatedAt = DateTime.UtcNow
-            });
-        }
+    private static CharacterProfile MapProfile(ProfileDto dto) => new()
+    {
+        Id = dto.Id,
+        Username = dto.Username,
+        AvatarUrl = dto.AvatarUrl ?? "/images/avatars/default.png",
+        Class = dto.Class,
+        Level = dto.Level,
+        Xp = dto.Xp,
+        XpToNext = dto.XpToNext,
+        Hp = dto.Hp,
+        MaxHp = dto.MaxHp,
+        Mp = dto.Mp,
+        MaxMp = dto.MaxMp,
+        Gold = dto.Gold,
+        Attack = dto.Attack,
+        StreakDays = dto.StreakDays,
+        PartyId = dto.PartyId,
+        CreatedAt = dto.CreatedAt
+    };
+
+    private static ShopItem MapShopItem(ShopItemDto dto) => new()
+    {
+        Id = dto.Id,
+        Name = dto.Name,
+        Description = dto.Description ?? "",
+        Category = dto.Category,
+        ImageUrl = dto.ImageUrl ?? "/images/items/default.png",
+        GoldCost = dto.GoldCost,
+        StatBonus = dto.StatBonus ?? new(),
+        RequiredLevel = dto.RequiredLevel,
+        RequiredClass = dto.RequiredClass ?? "Any",
+        IsConsumable = dto.IsConsumable
+    };
+
+    private static TaskItem MapTask(TaskDto dto) => new()
+    {
+        Id = dto.Id,
+        UserId = dto.UserId,
+        Title = dto.Title,
+        Description = dto.Description ?? "",
+        TaskType = dto.TaskType == "daily" ? TaskType.Daily : TaskType.Quest,
+        Difficulty = dto.Difficulty switch
+        {
+            "easy" => Difficulty.Easy,
+            "hard" => Difficulty.Hard,
+            "exam" => Difficulty.Exam,
+            _ => Difficulty.Medium
+        },
+        CourseLabel = dto.CourseLabel,
+        DueDate = dto.DueDate,
+        IsCompleted = dto.IsCompleted,
+        CompletedAt = dto.CompletedAt,
+        DamageDealt = dto.DamageDealt,
+        XpReward = dto.XpReward,
+        GoldReward = dto.GoldReward,
+        StreakCount = dto.StreakCount,
+        CreatedAt = dto.CreatedAt
+    };
+
+    private static bool ReadGearFlag(Dictionary<string, JsonElement>? gear, string key)
+    {
+        if (gear == null || !gear.TryGetValue(key, out var val)) return false;
+        return val.ValueKind == JsonValueKind.True;
     }
 
     public void NotifyStateChanged() => OnStateChanged?.Invoke();

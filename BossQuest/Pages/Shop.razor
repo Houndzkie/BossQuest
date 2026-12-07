@@ -5,6 +5,15 @@
 
 <PageTitle>BossQuest - The Tavern & Armory</PageTitle>
 
+@if (!Game.IsInitialized || !Game.HasAccess)
+{
+    <div class="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-center text-white">
+        <span class="text-5xl mb-3 animate-bounce">🏰</span>
+        <p class="text-xs text-slate-400 font-mono">Checking adventurer credentials...</p>
+    </div>
+}
+else
+{
 <div class="min-h-screen bg-slate-950 p-6 text-white">
     <!-- Top Navigation -->
     <div class="max-w-6xl mx-auto flex items-center justify-between pb-6 border-b border-slate-800">
@@ -38,6 +47,14 @@
     </div>
 
     <div class="max-w-6xl mx-auto mt-6 space-y-8">
+        @if (!string.IsNullOrWhiteSpace(Game.LastError))
+        {
+            <div class="bg-red-950/60 border border-red-500/40 text-red-200 px-4 py-2.5 rounded-xl text-xs flex items-center justify-between gap-3">
+                <span>⚠️ @Game.LastError</span>
+                <button type="button" @onclick="() => Game.LastError = null" class="text-red-300 hover:text-white font-bold">✕</button>
+            </div>
+        }
+
         <!-- Category Filter Tabs -->
         <div class="flex items-center gap-2 overflow-x-auto pb-2">
             <button id="tabShopAll"
@@ -134,8 +151,8 @@
                             </div>
 
                             <button id="@($"buttonBuyItem_{cleanName}")"
-                                    @onclick="() => Game.PurchaseItem(item.Id)"
-                                    disabled="@(!canAfford || !meetsLevel || alreadyOwned)"
+                                    @onclick="() => Game.PurchaseItemAsync(item.Id)"
+                                    disabled="@(!canAfford || !meetsLevel || alreadyOwned || Game.IsBusy)"
                                     class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 @(alreadyOwned ? "bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed" : (!meetsLevel ? "bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed" : (!canAfford ? "bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed" : "bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-md shadow-amber-500/20")))">
                                 @if (alreadyOwned)
                                 {
@@ -214,8 +231,8 @@
                                     var cannotUse = isFullHpPotion || isBuffAlreadyActive;
 
                                     <button id="@($"buttonUseItem_{cleanName}")"
-                                            @onclick="() => Game.EquipItem(inv.Id)"
-                                            disabled="@cannotUse"
+                                            @onclick="() => Game.EquipItemAsync(inv.Id)"
+                                            disabled="@(cannotUse || Game.IsBusy)"
                                             class="w-full py-1.5 rounded-lg text-xs font-bold transition @(cannotUse ? "bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-500 text-white")">
                                         @(isBuffAlreadyActive ? "Active ✓" : (isFullHpPotion ? "Full HP" : "Use Item"))
                                     </button>
@@ -223,7 +240,8 @@
                                 else
                                 {
                                     <button id="@($"buttonEquipItem_{cleanName}")"
-                                            @onclick="() => Game.EquipItem(inv.Id)"
+                                            @onclick="() => Game.EquipItemAsync(inv.Id)"
+                                            disabled="@Game.IsBusy"
                                             class="w-full py-1.5 rounded-lg text-xs font-bold transition @(inv.IsEquipped ? "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" : "bg-purple-600 hover:bg-purple-500 text-white")">
                                         @(inv.IsEquipped ? "Unequip" : "Equip")
                                     </button>
@@ -236,6 +254,7 @@
         </div>
     </div>
 </div>
+}
 
 @code {
     private string activeCategory = "all";
@@ -243,9 +262,14 @@
     private IEnumerable<ShopItem> FilteredItems =>
         Game.ShopItems.Where(i => activeCategory == "all" || i.Category.Equals(activeCategory, StringComparison.OrdinalIgnoreCase));
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Game.OnStateChanged += HandleStateChanged;
+        await Game.InitializeAsync();
+        if (!Game.HasAccess)
+        {
+            Nav.NavigateTo("/auth", replace: true);
+        }
     }
 
     private void HandleStateChanged()

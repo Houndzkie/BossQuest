@@ -32,7 +32,8 @@
             <span>⚠️ Complete daily habits before midnight to avert Boss retaliation!</span>
             <button id="buttonNewDay"
                     type="button"
-                    @onclick="() => Game.StartNewDay()"
+                    disabled="@Game.IsBusy"
+                    @onclick="() => Game.StartNewDayAsync()"
                     class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px] font-semibold transition shrink-0"
                     title="Simulate midnight reset: resets dailies and checks for missed habits">
                 🌅 New Day
@@ -117,27 +118,18 @@
         showModal = true;
     }
 
-    private void HandleComplete(Guid taskId)
-    {
-        Game.CompleteTask(taskId);
-    }
+    private Task HandleComplete(Guid taskId) => Game.CompleteTaskAsync(taskId);
 
-    private void HandleDelete(Guid taskId)
-    {
-        Game.DeleteTask(taskId);
-    }
+    private Task HandleDelete(Guid taskId) => Game.DeleteTaskAsync(taskId);
 
-    private void HandleSave(TaskItem task)
+    private async Task HandleSave(TaskItem task)
     {
         var existing = Game.Tasks.FirstOrDefault(t => t.Id == task.Id);
         if (existing != null)
-        {
-            Game.UpdateTask(task);
-        }
+            await Game.UpdateTaskAsync(task);
         else
-        {
-            Game.AddTask(task);
-        }
+            await Game.AddTaskAsync(task);
+
         showModal = false;
     }
 }

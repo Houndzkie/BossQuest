@@ -52,6 +52,14 @@
             </div>
         }
 
+        @if (!string.IsNullOrWhiteSpace(infoMessage))
+        {
+            <div class="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2">
+                <span>✉️</span>
+                <span>@infoMessage</span>
+            </div>
+        }
+
         @if (activeTab == "login")
         {
             <div class="space-y-4">
@@ -80,15 +88,21 @@
                 <div class="pt-2">
                     <button id="buttonLogin"
                             type="button"
+                            disabled="@isSubmitting"
                             @onclick="HandleLogin"
-                            class="w-full py-3 bg-gradient-to-r from-purple-600 via-pink-600 to-red-600 hover:from-purple-500 hover:to-red-500 text-white font-bold rounded-xl shadow-lg shadow-purple-600/30 transition transform active:scale-95 flex items-center justify-center gap-2 text-sm">
-                        <span>⚔️</span> Enter the Arena
+                            class="w-full py-3 bg-gradient-to-r from-purple-600 via-pink-600 to-red-600 hover:from-purple-500 hover:to-red-500 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg shadow-purple-600/30 transition transform active:scale-95 flex items-center justify-center gap-2 text-sm">
+                        <span>⚔️</span> @(isSubmitting ? "Entering Arena..." : "Enter the Arena")
                     </button>
                 </div>
 
-                <p class="text-[11px] text-slate-500 text-center pt-2">
-                    Demo Mode: Sign in instantly to explore pre-seeded Helge (Lv. 5 Warrior) & party raid.
-                </p>
+                <div class="pt-1 text-center">
+                    <button id="buttonDemoMode"
+                            type="button"
+                            @onclick="EnterDemo"
+                            class="text-[11px] text-slate-400 hover:text-purple-300 underline transition">
+                        Or preview offline Demo Mode (Helge, Lv. 5 Warrior)
+                    </button>
+                </div>
             </div>
         }
         else
@@ -141,9 +155,10 @@
                 <div class="pt-2">
                     <button id="buttonSignUp"
                             type="button"
+                            disabled="@isSubmitting"
                             @onclick="HandleSignUp"
-                            class="w-full py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/30 transition transform active:scale-95 flex items-center justify-center gap-2 text-sm">
-                        <span>🛡️</span> Begin Your Quest
+                            class="w-full py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/30 transition transform active:scale-95 flex items-center justify-center gap-2 text-sm">
+                        <span>🛡️</span> @(isSubmitting ? "Creating Hero..." : "Begin Your Quest")
                     </button>
                 </div>
             </div>
@@ -203,24 +218,43 @@
 
 @code {
     private string activeTab = "login";
-    private string loginEmail = "helge@cit.edu";
-    private string loginPassword = "password123";
+    private string loginEmail = "";
+    private string loginPassword = "";
 
     private string signupUsername = "";
     private string signupEmail = "";
     private string signupPassword = "";
     private string signupConfirmPassword = "";
     private string? errorMessage;
+    private string? infoMessage;
+    private bool isSubmitting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Game.InitializeAsync();
+        if (Game.IsAuthenticated)
+        {
+            Nav.NavigateTo("/", replace: true);
+        }
+    }
 
     private void SwitchTab(string tab)
     {
         activeTab = tab;
         errorMessage = null;
+        infoMessage = null;
     }
 
-    private void HandleLogin()
+    private void EnterDemo()
+    {
+        Game.EnterDemoMode();
+        Nav.NavigateTo("/");
+    }
+
+    private async Task HandleLogin()
     {
         errorMessage = null;
+        infoMessage = null;
         if (string.IsNullOrWhiteSpace(loginEmail) || !loginEmail.Contains('@'))
         {
             errorMessage = "Please enter a valid student email address.";
@@ -232,13 +266,23 @@
             return;
         }
 
-        Game.SignInDemo(loginEmail);
+        isSubmitting = true;
+        var (ok, error) = await Game.SignInWithSupabaseAsync(loginEmail, loginPassword);
+        isSubmitting = false;
+
+        if (!ok)
+        {
+            errorMessage = error ?? "Sign in failed.";
+            return;
+        }
+
         Nav.NavigateTo("/");
     }
 
-    private void HandleSignUp()
+    private async Task HandleSignUp()
     {
         errorMessage = null;
+        infoMessage = null;
         if (string.IsNullOrWhiteSpace(signupUsername) || signupUsername.Trim().Length < 2)
         {
             errorMessage = "Hero username must be at least 2 characters.";
@@ -260,7 +304,24 @@
             return;
         }
 
-        Game.SignUpNewAdventurer(signupUsername);
+        isSubmitting = true;
+        var (ok, needsConfirmation, error) = await Game.SignUpWithSupabaseAsync(signupEmail, signupPassword, signupUsername);
+        isSubmitting = false;
+
+        if (!ok)
+        {
+            errorMessage = error ?? "Sign up failed.";
+            return;
+        }
+
+        if (needsConfirmation)
+        {
+            infoMessage = "Account created! Check your email to confirm your account, then sign in.";
+            activeTab = "login";
+            loginEmail = signupEmail;
+            return;
+        }
+
         Nav.NavigateTo("/");
     }
 }

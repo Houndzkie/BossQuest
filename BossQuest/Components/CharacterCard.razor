@@ -178,8 +178,8 @@
             @if (Game.CurrentUser.Class == "Warrior")
             {
                 <button id="buttonSkillPowerStrike"
-                        @onclick='() => Game.UseSkill("Power Strike")'
-                        disabled="@(Game.CurrentUser.Mp < 10)"
+                        @onclick='() => Game.UseSkillAsync("Power Strike")'
+                        disabled="@(Game.CurrentUser.Mp < 10 || Game.IsBusy)"
                         class="w-full text-left p-2.5 rounded-xl border border-red-500/30 bg-red-950/20 hover:bg-red-900/30 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-between group">
                     <div>
                         <div class="text-xs font-bold text-red-300 group-hover:text-red-200">⚔️ Power Strike</div>
@@ -193,8 +193,8 @@
             else if (Game.CurrentUser.Class == "Mage")
             {
                 <button id="buttonSkillArcaneFocus"
-                        @onclick='() => Game.UseSkill("Arcane Focus")'
-                        disabled="@(Game.CurrentUser.Mp < 15 || Game.HasArcaneFocusBuff)"
+                        @onclick='() => Game.UseSkillAsync("Arcane Focus")'
+                        disabled="@(Game.CurrentUser.Mp < 15 || Game.HasArcaneFocusBuff || Game.IsBusy)"
                         class="w-full text-left p-2.5 rounded-xl border border-blue-500/30 bg-blue-950/20 hover:bg-blue-900/30 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-between group">
                     <div>
                         <div class="text-xs font-bold text-blue-300 group-hover:text-blue-200">🔮 Arcane Focus</div>
@@ -208,8 +208,8 @@
             else if (Game.CurrentUser.Class == "Healer")
             {
                 <button id="buttonSkillHealingLight"
-                        @onclick='() => Game.UseSkill("Healing Light")'
-                        disabled="@(Game.CurrentUser.Mp < 20)"
+                        @onclick='() => Game.UseSkillAsync("Healing Light")'
+                        disabled="@(Game.CurrentUser.Mp < 20 || Game.IsBusy)"
                         class="w-full text-left p-2.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 hover:bg-emerald-900/30 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-between group">
                     <div>
                         <div class="text-xs font-bold text-emerald-300 group-hover:text-emerald-200">💚 Healing Light</div>
@@ -223,8 +223,8 @@
             else if (Game.CurrentUser.Class == "Rogue")
             {
                 <button id="buttonSkillGoldRush"
-                        @onclick='() => Game.UseSkill("Gold Rush")'
-                        disabled="@(Game.CurrentUser.Mp < 10)"
+                        @onclick='() => Game.UseSkillAsync("Gold Rush")'
+                        disabled="@(Game.CurrentUser.Mp < 10 || Game.IsBusy)"
                         class="w-full text-left p-2.5 rounded-xl border border-amber-500/30 bg-amber-950/20 hover:bg-amber-900/30 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-between group">
                     <div>
                         <div class="text-xs font-bold text-amber-300 group-hover:text-amber-200">💰 Gold Rush</div>
@@ -242,9 +242,9 @@
 @code {
     private bool showClassPicker = false;
 
-    private void SelectClass(string className)
+    private async Task SelectClass(string className)
     {
-        Game.SetClass(className);
+        await Game.SetClassAsync(className);
         showClassPicker = false;
     }
 }

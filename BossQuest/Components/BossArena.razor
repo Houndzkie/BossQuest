@@ -33,12 +33,23 @@
             <span class="text-6xl mb-4 animate-bounce">🏆</span>
             <h4 class="text-lg font-bold text-white mb-1">The Battlefield is Clear!</h4>
             <p class="text-xs text-slate-400 max-w-xs mb-6">
-                Your party has conquered the active boss or hasn't started a raid encounter yet. Pick a monster from the Bestiary to challenge!
+                @(Game.CurrentParty == null
+                    ? "Create or join a study party first, then pick a monster from the Bestiary to challenge!"
+                    : "Your party has conquered the active boss or hasn't started a raid encounter yet. Pick a monster from the Bestiary to challenge!")
             </p>
-            <button @onclick="() => showBestiaryModal = true"
-                    class="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-purple-600/30 transition flex items-center gap-2">
-                <span>📖</span> Choose Next Boss
-            </button>
+            <div class="flex flex-wrap items-center justify-center gap-2.5">
+                @if (Game.CurrentParty == null)
+                {
+                    <button @onclick="() => showPartyModal = true"
+                            class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold rounded-xl text-xs transition flex items-center gap-2">
+                        <span>🛡️</span> Create / Join Party
+                    </button>
+                }
+                <button @onclick="() => showBestiaryModal = true"
+                        class="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-purple-600/30 transition flex items-center gap-2">
+                    <span>📖</span> Choose Next Boss
+                </button>
+            </div>
         </div>
     }
     else
@@ -86,7 +97,8 @@
                 <div class="flex items-center gap-1.5 text-amber-300 font-semibold">
                     <span>⚠️</span> ATK: @boss.Attack DMG
                 </div>
-                <button @onclick="() => Game.SimulateBossAttack()"
+                <button @onclick="() => Game.SimulateBossAttackAsync()"
+                        disabled="@Game.IsBusy"
                         class="px-2 py-1 bg-red-900/40 hover:bg-red-900/60 text-red-300 border border-red-500/30 rounded-lg text-[10px] font-bold transition"
                         title="Simulate daily midnight boss retaliation">
                     Test Retaliation

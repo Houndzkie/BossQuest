@@ -649,6 +649,530 @@ BEGIN
 END;
 $$;
 
+-- Internal helper: level up loop when XP >= xp_to_next
+CREATE OR REPLACE FUNCTION private.apply_level_up(p_user_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prof public.profiles;
+BEGIN
+    SELECT * INTO v_prof FROM public.profiles WHERE id = p_user_id FOR UPDATE;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    WHILE v_prof.xp >= v_prof.xp_to_next LOOP
+        v_prof.xp := v_prof.xp - v_prof.xp_to_next;
+        v_prof.level := v_prof.level + 1;
+        v_prof.xp_to_next := 100 * v_prof.level;
+        v_prof.max_hp := v_prof.max_hp + 10;
+        v_prof.max_mp := v_prof.max_mp + 5;
+        v_prof.attack := v_prof.attack + 2;
+        v_prof.hp := v_prof.max_hp;
+        v_prof.mp := v_prof.max_mp;
+
+        IF v_prof.party_id IS NOT NULL THEN
+            INSERT INTO public.combat_logs (party_id, user_id, event_type, message)
+            VALUES (
+                v_prof.party_id,
+                v_prof.id,
+                'revive',
+                '🎉 LEVEL UP! ' || v_prof.username || ' reached Level ' || v_prof.level || '! (+10 Max HP, +5 Max MP, +2 ATK)'
+            );
+        END IF;
+    END LOOP;
+
+    UPDATE public.profiles
+    SET xp = v_prof.xp,
+        level = v_prof.level,
+        xp_to_next = v_prof.xp_to_next,
+        max_hp = v_prof.max_hp,
+        max_mp = v_prof.max_mp,
+        attack = v_prof.attack,
+        hp = v_prof.hp,
+        mp = v_prof.mp
+    WHERE id = p_user_id;
+END;
+$$;
+
+-- Internal helper: deal damage to active party boss encounter
+CREATE OR REPLACE FUNCTION private.deal_boss_damage(
+    p_user_id UUID,
+    p_party_id UUID,
+    p_damage INT,
+    p_event_type TEXT,
+    p_message TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_enc public.boss_encounters;
+    v_boss public.bosses;
+    v_new_hp INT;
+BEGIN
+    IF p_party_id IS NULL THEN RETURN; END IF;
+
+    SELECT be.* INTO v_enc
+    FROM public.boss_encounters be
+    JOIN public.parties p ON p.active_boss_id = be.id
+    WHERE p.id = p_party_id AND be.is_defeated = FALSE
+    FOR UPDATE;
+
+    IF NOT FOUND THEN RETURN; END IF;
+
+    v_new_hp := GREATEST(0, v_enc.current_hp - p_damage);
+
+    INSERT INTO public.combat_logs (party_id, encounter_id, user_id, event_type, message, value)
+    VALUES (p_party_id, v_enc.id, p_user_id, p_event_type, p_message, p_damage);
+
+    IF v_new_hp = 0 THEN
+        UPDATE public.boss_encounters
+        SET current_hp = 0, is_defeated = TRUE, defeated_at = now()
+        WHERE id = v_enc.id;
+
+        SELECT * INTO v_boss FROM public.bosses WHERE id = v_enc.boss_id;
+        IF FOUND THEN
+            UPDATE public.profiles
+            SET xp = xp + v_boss.xp_reward,
+                gold = gold + v_boss.gold_reward
+            WHERE id = p_user_id;
+
+            INSERT INTO public.combat_logs (party_id, encounter_id, event_type, message, value)
+            VALUES (
+                p_party_id,
+                v_enc.id,
+                'boss_defeat',
+                '🏆 ' || v_boss.name || ' has been SLAIN! Earned ' || v_boss.xp_reward || ' XP and ' || v_boss.gold_reward || ' Gold!',
+                0
+            );
+        END IF;
+    ELSE
+        UPDATE public.boss_encounters
+        SET current_hp = v_new_hp
+        WHERE id = v_enc.id;
+    END IF;
+END;
+$$;
+
+-- Complete a task (daily or quest), award XP/Gold, and damage active boss
+CREATE OR REPLACE FUNCTION public.complete_task(p_task_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid UUID := (select auth.uid());
+    v_task public.tasks;
+    v_prof public.profiles;
+    v_dmg INT;
+    v_xp INT;
+    v_gold INT;
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    SELECT * INTO v_task FROM public.tasks WHERE id = p_task_id AND user_id = v_uid FOR UPDATE;
+    IF NOT FOUND OR v_task.is_completed THEN RETURN; END IF;
+
+    SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid FOR UPDATE;
+
+    v_dmg := public.calculate_damage(v_task.difficulty, v_prof.attack, v_prof.class, FALSE);
+    v_xp := CASE v_task.difficulty WHEN 'easy' THEN 10 WHEN 'medium' THEN 20 WHEN 'hard' THEN 35 WHEN 'exam' THEN 50 END;
+    v_gold := CASE v_task.difficulty WHEN 'easy' THEN 5 WHEN 'medium' THEN 10 WHEN 'hard' THEN 20 WHEN 'exam' THEN 35 END;
+    IF v_prof.class = 'Rogue' THEN v_gold := FLOOR(v_gold * 1.25); END IF;
+
+    UPDATE public.tasks
+    SET is_completed = TRUE,
+        completed_at = now(),
+        damage_dealt = v_dmg,
+        xp_reward = v_xp,
+        gold_reward = v_gold,
+        streak_count = CASE WHEN v_task.task_type = 'daily' THEN streak_count + 1 ELSE streak_count END
+    WHERE id = v_task.id;
+
+    UPDATE public.profiles
+    SET xp = xp + v_xp,
+        gold = gold + v_gold,
+        streak_days = CASE WHEN v_task.task_type = 'daily' THEN streak_days + 1 ELSE streak_days END
+    WHERE id = v_uid;
+
+    PERFORM private.deal_boss_damage(
+        v_uid,
+        v_prof.party_id,
+        v_dmg,
+        'damage',
+        v_prof.username || ' dealt ' || v_dmg || ' DMG with ''' || v_task.title || '''!'
+    );
+
+    PERFORM private.apply_level_up(v_uid);
+END;
+$$;
+
+-- Complete a Pomodoro focus session
+CREATE OR REPLACE FUNCTION public.complete_focus_session(
+    p_duration_minutes INT,
+    p_subject_label TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid UUID := (select auth.uid());
+    v_prof public.profiles;
+    v_base_dmg INT;
+    v_mult FLOAT := 1.25;
+    v_dmg INT;
+    v_mp INT;
+    v_xp INT;
+    v_gold INT;
+    v_has_arcane BOOLEAN;
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid FOR UPDATE;
+
+    v_base_dmg := CASE WHEN p_duration_minutes >= 50 THEN 55 ELSE 30 END + (v_prof.attack / 3);
+    IF v_prof.class = 'Mage' THEN v_mult := v_mult * 1.3; END IF;
+    v_dmg := FLOOR(v_base_dmg * v_mult);
+
+    v_mp := CASE WHEN p_duration_minutes >= 50 THEN 10 ELSE 5 END;
+    v_xp := CASE WHEN p_duration_minutes >= 50 THEN 40 ELSE 20 END;
+    v_gold := CASE WHEN p_duration_minutes >= 50 THEN 15 ELSE 8 END;
+
+    IF v_prof.class = 'Mage' THEN v_xp := FLOOR(v_xp * 1.3); END IF;
+    IF v_prof.class = 'Rogue' THEN v_gold := FLOOR(v_gold * 1.25); END IF;
+
+    v_has_arcane := COALESCE((v_prof.equipped_gear->>'arcane_focus')::boolean, FALSE);
+    IF v_has_arcane THEN
+        v_xp := v_xp * 2;
+    END IF;
+
+    INSERT INTO public.focus_sessions (user_id, duration_minutes, subject_label, ended_at, is_completed, damage_dealt, xp_earned, mp_restored)
+    VALUES (v_uid, p_duration_minutes, COALESCE(NULLIF(trim(p_subject_label), ''), 'Deep Focus'), now(), TRUE, v_dmg, v_xp, v_mp);
+
+    UPDATE public.profiles
+    SET mp = LEAST(mp + v_mp, max_mp),
+        xp = xp + v_xp,
+        gold = gold + v_gold,
+        equipped_gear = COALESCE(equipped_gear, '{}'::jsonb) - 'arcane_focus'
+    WHERE id = v_uid;
+
+    PERFORM private.deal_boss_damage(
+        v_uid,
+        v_prof.party_id,
+        v_dmg,
+        'critical',
+        '⚡ ' || v_prof.username || ' landed a CRITICAL STRIKE of ' || v_dmg || ' DMG via Focus: ''' || COALESCE(NULLIF(trim(p_subject_label), ''), 'Deep Focus') || '''! (+' || v_mp || ' MP, +' || v_xp || ' XP, +' || v_gold || ' Gold)'
+    );
+
+    PERFORM private.apply_level_up(v_uid);
+END;
+$$;
+
+-- Execute a class skill (Power Strike, Arcane Focus, Healing Light, Gold Rush)
+CREATE OR REPLACE FUNCTION public.use_class_skill(p_skill_name TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid UUID := (select auth.uid());
+    v_prof public.profiles;
+    v_dmg INT;
+    v_lowest public.profiles;
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid FOR UPDATE;
+
+    IF p_skill_name = 'Power Strike' AND v_prof.mp >= 10 THEN
+        v_dmg := FLOOR(v_prof.attack * 1.5);
+        UPDATE public.profiles SET mp = mp - 10 WHERE id = v_uid;
+        PERFORM private.deal_boss_damage(v_uid, v_prof.party_id, v_dmg, 'damage', v_prof.username || ' executed Power Strike for ' || v_dmg || ' DMG!');
+        PERFORM private.apply_level_up(v_uid);
+
+    ELSIF p_skill_name = 'Arcane Focus' AND v_prof.mp >= 15 THEN
+        UPDATE public.profiles
+        SET mp = mp - 15,
+            equipped_gear = jsonb_set(COALESCE(equipped_gear, '{}'::jsonb), '{arcane_focus}', 'true'::jsonb)
+        WHERE id = v_uid;
+
+        IF v_prof.party_id IS NOT NULL THEN
+            INSERT INTO public.combat_logs (party_id, user_id, event_type, message)
+            VALUES (v_prof.party_id, v_uid, 'skill_use', '🔮 ' || v_prof.username || ' cast Arcane Focus! Next focus session awards 2x XP!');
+        END IF;
+
+    ELSIF p_skill_name = 'Healing Light' AND v_prof.mp >= 20 THEN
+        UPDATE public.profiles SET mp = mp - 20 WHERE id = v_uid;
+
+        IF v_prof.party_id IS NOT NULL THEN
+            SELECT * INTO v_lowest
+            FROM public.profiles
+            WHERE party_id = v_prof.party_id
+            ORDER BY (hp::float / GREATEST(max_hp, 1)) ASC
+            LIMIT 1
+            FOR UPDATE;
+        ELSE
+            v_lowest := v_prof;
+        END IF;
+
+        IF v_lowest.id IS NOT NULL THEN
+            UPDATE public.profiles
+            SET hp = LEAST(hp + 20, max_hp)
+            WHERE id = v_lowest.id;
+
+            IF v_prof.party_id IS NOT NULL THEN
+                INSERT INTO public.combat_logs (party_id, user_id, event_type, message, value)
+                VALUES (v_prof.party_id, v_uid, 'heal', '💚 ' || v_prof.username || ' cast Healing Light on ' || v_lowest.username || ', restoring 20 HP!', 20);
+            END IF;
+        END IF;
+
+    ELSIF p_skill_name = 'Gold Rush' AND v_prof.mp >= 10 THEN
+        UPDATE public.profiles SET mp = mp - 10, gold = gold + 35 WHERE id = v_uid;
+
+        IF v_prof.party_id IS NOT NULL THEN
+            INSERT INTO public.combat_logs (party_id, user_id, event_type, message, value)
+            VALUES (v_prof.party_id, v_uid, 'skill_use', '💰 ' || v_prof.username || ' activated Gold Rush and scavenged 35 Gold!', 35);
+        END IF;
+    END IF;
+END;
+$$;
+
+-- Equip/unequip gear or consume an inventory item safely
+CREATE OR REPLACE FUNCTION public.use_or_toggle_inventory_item(p_inventory_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid UUID := (select auth.uid());
+    v_inv public.inventory;
+    v_item public.shop_items;
+    v_prof public.profiles;
+    v_other RECORD;
+    v_atk_delta INT := 0;
+    v_hp_delta INT := 0;
+    v_mp_delta INT := 0;
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    SELECT * INTO v_inv FROM public.inventory WHERE id = p_inventory_id AND user_id = v_uid FOR UPDATE;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    SELECT * INTO v_item FROM public.shop_items WHERE id = v_inv.item_id;
+    SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid FOR UPDATE;
+
+    IF v_item.is_consumable THEN
+        IF v_item.stat_bonus ? 'hp_restore' THEN
+            IF v_prof.hp >= v_prof.max_hp THEN RETURN; END IF;
+            UPDATE public.profiles SET hp = LEAST(hp + (v_item.stat_bonus->>'hp_restore')::int, max_hp) WHERE id = v_uid;
+        ELSIF v_item.stat_bonus ? 'xp_bonus' THEN
+            UPDATE public.profiles SET xp = xp + (v_item.stat_bonus->>'xp_bonus')::int WHERE id = v_uid;
+            PERFORM private.apply_level_up(v_uid);
+        ELSIF v_item.stat_bonus ? 'streak_protection' THEN
+            IF COALESCE((v_prof.equipped_gear->>'streak_freeze')::boolean, FALSE) THEN RETURN; END IF;
+            UPDATE public.profiles SET equipped_gear = jsonb_set(COALESCE(equipped_gear, '{}'::jsonb), '{streak_freeze}', 'true'::jsonb) WHERE id = v_uid;
+        ELSIF v_item.stat_bonus ? 'auto_revive' THEN
+            IF COALESCE((v_prof.equipped_gear->>'auto_revive')::boolean, FALSE) THEN RETURN; END IF;
+            UPDATE public.profiles SET equipped_gear = jsonb_set(COALESCE(equipped_gear, '{}'::jsonb), '{auto_revive}', 'true'::jsonb) WHERE id = v_uid;
+        END IF;
+
+        IF v_inv.quantity <= 1 THEN
+            DELETE FROM public.inventory WHERE id = v_inv.id;
+        ELSE
+            UPDATE public.inventory SET quantity = quantity - 1 WHERE id = v_inv.id;
+        END IF;
+    ELSE
+        -- Unequip other items in same category
+        FOR v_other IN
+            SELECT i.id, s.stat_bonus
+            FROM public.inventory i
+            JOIN public.shop_items s ON s.id = i.item_id
+            WHERE i.user_id = v_uid AND i.is_equipped = TRUE AND s.category = v_item.category AND i.id <> v_inv.id
+        LOOP
+            UPDATE public.inventory SET is_equipped = FALSE WHERE id = v_other.id;
+            v_atk_delta := v_atk_delta - COALESCE((v_other.stat_bonus->>'attack')::int, 0);
+            v_hp_delta  := v_hp_delta  - COALESCE((v_other.stat_bonus->>'max_hp')::int, 0);
+            v_mp_delta  := v_mp_delta  - COALESCE((v_other.stat_bonus->>'max_mp')::int, 0);
+        END LOOP;
+
+        IF v_inv.is_equipped THEN
+            UPDATE public.inventory SET is_equipped = FALSE WHERE id = v_inv.id;
+            v_atk_delta := v_atk_delta - COALESCE((v_item.stat_bonus->>'attack')::int, 0);
+            v_hp_delta  := v_hp_delta  - COALESCE((v_item.stat_bonus->>'max_hp')::int, 0);
+            v_mp_delta  := v_mp_delta  - COALESCE((v_item.stat_bonus->>'max_mp')::int, 0);
+        ELSE
+            UPDATE public.inventory SET is_equipped = TRUE WHERE id = v_inv.id;
+            v_atk_delta := v_atk_delta + COALESCE((v_item.stat_bonus->>'attack')::int, 0);
+            v_hp_delta  := v_hp_delta  + COALESCE((v_item.stat_bonus->>'max_hp')::int, 0);
+            v_mp_delta  := v_mp_delta  + COALESCE((v_item.stat_bonus->>'max_mp')::int, 0);
+        END IF;
+
+        UPDATE public.profiles
+        SET attack = GREATEST(5, attack + v_atk_delta),
+            max_hp = GREATEST(20, max_hp + v_hp_delta),
+            hp     = LEAST(GREATEST(20, max_hp + v_hp_delta), GREATEST(0, hp + GREATEST(0, v_hp_delta))),
+            max_mp = GREATEST(10, max_mp + v_mp_delta),
+            mp     = LEAST(GREATEST(10, max_mp + v_mp_delta), GREATEST(0, mp + GREATEST(0, v_mp_delta)))
+        WHERE id = v_uid;
+    END IF;
+END;
+$$;
+
+-- Start a boss encounter for the user's party (scales HP +25% per extra member)
+CREATE OR REPLACE FUNCTION public.start_boss_encounter(p_boss_id UUID)
+RETURNS public.boss_encounters
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid UUID := (select auth.uid());
+    v_prof public.profiles;
+    v_boss public.bosses;
+    v_party_size INT;
+    v_scaled_hp INT;
+    v_enc public.boss_encounters;
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid;
+    IF v_prof.party_id IS NULL THEN RAISE EXCEPTION 'Join or create a party first'; END IF;
+
+    SELECT * INTO v_boss FROM public.bosses WHERE id = p_boss_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Boss not found'; END IF;
+
+    SELECT count(*) INTO v_party_size FROM public.profiles WHERE party_id = v_prof.party_id;
+    v_scaled_hp := FLOOR(v_boss.base_hp * (1 + 0.25 * GREATEST(0, v_party_size - 1)));
+
+    INSERT INTO public.boss_encounters (party_id, boss_id, current_hp, max_hp)
+    VALUES (v_prof.party_id, v_boss.id, v_scaled_hp, v_scaled_hp)
+    RETURNING * INTO v_enc;
+
+    UPDATE public.parties SET active_boss_id = v_enc.id WHERE id = v_prof.party_id;
+
+    INSERT INTO public.combat_logs (party_id, encounter_id, event_type, message)
+    VALUES (v_prof.party_id, v_enc.id, 'damage', '⚔️ The party engaged ' || v_boss.name || '! (' || v_scaled_hp || ' HP)');
+
+    RETURN v_enc;
+END;
+$$;
+
+-- Trigger boss retaliation across the party (honors Phoenix Feather auto-revive)
+CREATE OR REPLACE FUNCTION public.retaliate_party()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid UUID := (select auth.uid());
+    v_prof public.profiles;
+    v_enc public.boss_encounters;
+    v_boss public.bosses;
+    v_member RECORD;
+    v_new_hp INT;
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid;
+    IF v_prof.party_id IS NULL THEN RETURN; END IF;
+
+    SELECT be.* INTO v_enc
+    FROM public.boss_encounters be
+    JOIN public.parties p ON p.active_boss_id = be.id
+    WHERE p.id = v_prof.party_id AND be.is_defeated = FALSE;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    SELECT * INTO v_boss FROM public.bosses WHERE id = v_enc.boss_id;
+
+    FOR v_member IN SELECT * FROM public.profiles WHERE party_id = v_prof.party_id FOR UPDATE LOOP
+        v_new_hp := GREATEST(0, v_member.hp - COALESCE(v_boss.attack, 15));
+        IF v_new_hp = 0 AND COALESCE((v_member.equipped_gear->>'auto_revive')::boolean, FALSE) THEN
+            v_new_hp := GREATEST(1, v_member.max_hp / 2);
+            UPDATE public.profiles
+            SET hp = v_new_hp,
+                equipped_gear = COALESCE(equipped_gear, '{}'::jsonb) - 'auto_revive'
+            WHERE id = v_member.id;
+
+            INSERT INTO public.combat_logs (party_id, encounter_id, user_id, event_type, message, value)
+            VALUES (v_prof.party_id, v_enc.id, v_member.id, 'revive', '🔥 Phoenix Feather Cape triggered! ' || v_member.username || ' auto-revived with ' || v_new_hp || ' HP!', v_new_hp);
+        ELSE
+            UPDATE public.profiles SET hp = v_new_hp WHERE id = v_member.id;
+        END IF;
+    END LOOP;
+
+    INSERT INTO public.combat_logs (party_id, encounter_id, event_type, message, value)
+    VALUES (v_prof.party_id, v_enc.id, 'boss_attack', '💥 ' || v_boss.name || ' unleashes Retaliation! Party took ' || v_boss.attack || ' DMG!', v_boss.attack);
+END;
+$$;
+
+-- Simulate midnight daily reset for the current user
+CREATE OR REPLACE FUNCTION public.reset_dailies()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid UUID := (select auth.uid());
+    v_prof public.profiles;
+    v_missed INT;
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid FOR UPDATE;
+    SELECT count(*) INTO v_missed FROM public.tasks WHERE user_id = v_uid AND task_type = 'daily' AND is_completed = FALSE;
+
+    IF v_missed > 0 THEN
+        IF COALESCE((v_prof.equipped_gear->>'streak_freeze')::boolean, FALSE) THEN
+            UPDATE public.profiles
+            SET equipped_gear = COALESCE(equipped_gear, '{}'::jsonb) - 'streak_freeze'
+            WHERE id = v_uid;
+
+            IF v_prof.party_id IS NOT NULL THEN
+                INSERT INTO public.combat_logs (party_id, user_id, event_type, message)
+                VALUES (v_prof.party_id, v_uid, 'revive', '🛡️ Streak Freeze Shield activated! ' || v_missed || ' missed daily habit(s) forgiven.');
+            END IF;
+        ELSE
+            UPDATE public.profiles SET streak_days = 0 WHERE id = v_uid;
+            UPDATE public.tasks SET streak_count = 0 WHERE user_id = v_uid AND task_type = 'daily' AND is_completed = FALSE;
+            PERFORM public.retaliate_party();
+        END IF;
+    END IF;
+
+    UPDATE public.tasks
+    SET is_completed = FALSE, completed_at = NULL
+    WHERE user_id = v_uid AND task_type = 'daily';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.apply_level_up(UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.deal_boss_damage(UUID, UUID, INT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.complete_task(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.complete_focus_session(INT, TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.use_class_skill(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.use_or_toggle_inventory_item(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.start_boss_encounter(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.retaliate_party() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.reset_dailies() FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.complete_task(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.complete_focus_session(INT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.use_class_skill(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.use_or_toggle_inventory_item(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.start_boss_encounter(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.retaliate_party() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.reset_dailies() TO authenticated;
+
 REVOKE ALL ON FUNCTION public.create_party(TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.join_party_by_code(TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.leave_party() FROM PUBLIC, anon;
