@@ -14,3 +14,6 @@ Thumbs.db
 
 # Vercel local CLI state
 .vercel/
+
+# Local browser screenshots
+screenshots/

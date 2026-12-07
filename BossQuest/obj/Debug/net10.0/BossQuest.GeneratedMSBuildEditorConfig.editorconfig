@@ -18,73 +18,73 @@ build_property.EntryPointFilePath =
 build_property._SupportedPlatformList = browser
 build_property.RootNamespace = BossQuest
 build_property.RootNamespace = BossQuest
-build_property.ProjectDir = C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\bossquest\
+build_property.ProjectDir = C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\BossQuest\
 build_property.EnableComHosting = 
 build_property.EnableGeneratedComInterfaceComImportInterop = false
 build_property.RazorLangVersion = 10.0
 build_property.SupportLocalizedComponentNames = 
 build_property.GenerateRazorMetadataSourceChecksumAttributes = 
-build_property.MSBuildProjectDirectory = C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\bossquest
+build_property.MSBuildProjectDirectory = C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\BossQuest
 build_property._RazorSourceGeneratorDebug = 
 build_property.EffectiveAnalysisLevelStyle = 10.0
 build_property.EnableCodeStyleSeverity = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/App.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/App.razor]
 build_metadata.AdditionalFiles.TargetPath = QXBwLnJhem9y
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/BossArena.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/BossArena.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xCb3NzQXJlbmEucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/BossSelect.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/BossSelect.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xCb3NzU2VsZWN0LnJhem9y
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/CharacterCard.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/CharacterCard.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xDaGFyYWN0ZXJDYXJkLnJhem9y
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/PartyPanel.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/PartyPanel.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYXJ0eVBhbmVsLnJhem9y
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/PomodoroTimer.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/PomodoroTimer.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQb21vZG9yb1RpbWVyLnJhem9y
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/TaskBoard.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/TaskBoard.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xUYXNrQm9hcmQucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/TaskItemCard.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/TaskItemCard.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xUYXNrSXRlbUNhcmQucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Components/TaskModal.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Components/TaskModal.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xUYXNrTW9kYWwucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Pages/Auth.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Pages/Auth.razor]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQXV0aC5yYXpvcg==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Pages/Home.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Pages/Home.razor]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXNcSG9tZS5yYXpvcg==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Pages/NotFound.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Pages/NotFound.razor]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXNcTm90Rm91bmQucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Pages/Shop.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Pages/Shop.razor]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXNcU2hvcC5yYXpvcg==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/_Imports.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/_Imports.razor]
 build_metadata.AdditionalFiles.TargetPath = X0ltcG9ydHMucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/bossquest/Layout/MainLayout.razor]
+[C:/Users/helge/Documents/onads/School/3rd yr/1st sem/Applications Development and Emerging Technologies/BossQuest/BossQuest/Layout/MainLayout.razor]
 build_metadata.AdditionalFiles.TargetPath = TGF5b3V0XE1haW5MYXlvdXQucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = b-p9k809upuq
