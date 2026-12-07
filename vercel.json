@@ -5,7 +5,7 @@
   "outputDirectory": "release/wwwroot",
   "rewrites": [
     {
-      "source": "/((?!_framework/|css/|lib/|BossQuest\\.styles\\.css|favicon\\.png|icon-192\\.png|appsettings(?:\\.[^/]+)?\\.json).*)",
+      "source": "/((?!_framework/|css/|lib/|BossQuest\\.styles\\.css|favicon\\.png|icon-192\\.png|appsettings).*)",
       "destination": "/index.html"
     }
   ],
