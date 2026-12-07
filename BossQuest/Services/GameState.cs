@@ -227,7 +227,9 @@ public class GameState
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = ex.Message.Contains("schema cache", StringComparison.OrdinalIgnoreCase)
+                ? $"{ex.Message} — Please run supabase_schema.sql in your Supabase SQL Editor first."
+                : ex.Message;
         }
         finally
         {

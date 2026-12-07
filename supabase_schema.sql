@@ -1219,3 +1219,13 @@ INSERT INTO public.shop_items (name, description, category, gold_cost, stat_bonu
 ALTER PUBLICATION supabase_realtime ADD TABLE public.combat_logs;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.boss_encounters;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.profiles;
+
+-- ============================================================
+-- 18. BACKFILL – Create profiles for any users signed up before schema ran
+-- ============================================================
+INSERT INTO public.profiles (id, username)
+SELECT
+    u.id,
+    COALESCE(NULLIF(trim(u.raw_user_meta_data->>'username'), ''), 'Adventurer') || '_' || substr(u.id::text, 1, 6)
+FROM auth.users u
+WHERE NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id);
