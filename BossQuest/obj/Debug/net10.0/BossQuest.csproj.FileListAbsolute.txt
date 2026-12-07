@@ -2258,3 +2258,8 @@ C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development an
 C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\BossQuest\obj\Debug\net10.0\compressed\hboev1gip2-{0}-co8sub22el-co8sub22el.gz
 C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\BossQuest\obj\Debug\net10.0\compressed\lkhoxafunl-{0}-5ox5a56o2a-5ox5a56o2a.gz
 C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\BossQuest\obj\Debug\net10.0\compressed\n24daeziq6-{0}-2oyvw82las-2oyvw82las.gz
+C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\bossquest\obj\Debug\net10.0\staticwebassets\htmlassetplaceholders\build\umgxsz0ez5.html
+C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\bossquest\obj\Debug\net10.0\compressed\jbprxq6zqr-{0}-efc0iyl1kx-efc0iyl1kx.gz
+C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\bossquest\obj\Debug\net10.0\compressed\hboev1gip2-{0}-9d3se0oh82-9d3se0oh82.gz
+C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\bossquest\obj\Debug\net10.0\compressed\lkhoxafunl-{0}-hdscxrb4rh-hdscxrb4rh.gz
+C:\Users\helge\Documents\onads\School\3rd yr\1st sem\Applications Development and Emerging Technologies\BossQuest\bossquest\obj\Debug\net10.0\compressed\n24daeziq6-{0}-573fr8jigv-573fr8jigv.gz
