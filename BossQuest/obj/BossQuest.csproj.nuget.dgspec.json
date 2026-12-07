@@ -1,24 +1,20 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\Helge\\OneDrive - Cebu Institute of Technology University\\Desktop\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj": {}
+    "C:\\Users\\helge\\Documents\\onads\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj": {}
   },
   "projects": {
-    "C:\\Users\\Helge\\OneDrive - Cebu Institute of Technology University\\Desktop\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj": {
+    "C:\\Users\\helge\\Documents\\onads\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\Helge\\OneDrive - Cebu Institute of Technology University\\Desktop\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj",
+        "projectUniqueName": "C:\\Users\\helge\\Documents\\onads\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj",
         "projectName": "BossQuest",
-        "projectPath": "C:\\Users\\Helge\\OneDrive - Cebu Institute of Technology University\\Desktop\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj",
-        "packagesPath": "C:\\Users\\Helge\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\Helge\\OneDrive - Cebu Institute of Technology University\\Desktop\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\obj\\",
+        "projectPath": "C:\\Users\\helge\\Documents\\onads\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\BossQuest.csproj",
+        "packagesPath": "C:\\Users\\helge\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\helge\\Documents\\onads\\School\\3rd yr\\1st sem\\Applications Development and Emerging Technologies\\BossQuest\\BossQuest\\obj\\",
         "projectStyle": "PackageReference",
-        "fallbackFolders": [
-          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
-        ],
         "configFilePaths": [
-          "C:\\Users\\Helge\\AppData\\Roaming\\NuGet\\NuGet.Config",
-          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Users\\helge\\AppData\\Roaming\\NuGet\\NuGet.Config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
@@ -45,7 +41,7 @@
           "auditLevel": "low",
           "auditMode": "all"
         },
-        "SdkAnalysisLevel": "10.0.400"
+        "SdkAnalysisLevel": "11.0.100"
       },
       "frameworks": {
         "net10.0": {
@@ -55,7 +51,7 @@
             "Microsoft.AspNetCore.App.Internal.Assets": {
               "suppressParent": "All",
               "target": "Package",
-              "version": "[10.0.12, )",
+              "version": "[10.0.15, )",
               "autoReferenced": true
             },
             "Microsoft.AspNetCore.Components.WebAssembly": {
@@ -70,13 +66,13 @@
             "Microsoft.NET.ILLink.Tasks": {
               "suppressParent": "All",
               "target": "Package",
-              "version": "[10.0.12, )",
+              "version": "[10.0.15, )",
               "autoReferenced": true
             },
             "Microsoft.NET.Sdk.WebAssembly.Pack": {
               "suppressParent": "All",
               "target": "Package",
-              "version": "[10.0.12, )",
+              "version": "[10.0.15, )",
               "autoReferenced": true
             }
           },
@@ -94,7 +90,7 @@
           "downloadDependencies": [
             {
               "name": "Microsoft.NETCore.App.Runtime.Mono.browser-wasm",
-              "version": "[10.0.12, 10.0.12]"
+              "version": "[10.0.15, 10.0.15]"
             }
           ],
           "frameworkReferences": {
@@ -102,7 +98,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.401/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",

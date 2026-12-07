@@ -86,10 +86,14 @@
 
             <!-- Damage Preview Notice -->
             <div class="bg-amber-950/30 border border-amber-500/30 rounded-xl p-2.5 text-center">
-                <span class="text-xs text-amber-300 font-semibold flex items-center justify-center gap-1.5">
-                    <span>⚡</span> Critical Strike on completion:
-                    <strong class="text-amber-200">~@(selectedDuration >= 50 ? 65 : 35) DMG</strong>
-                    <span>+ MP Recovery</span>
+                <span class="text-xs text-amber-300 font-semibold flex items-center justify-center gap-1.5 flex-wrap">
+                    <span>⚡</span> Critical Strike:
+                    <strong class="text-amber-200">@Game.PreviewFocusDamage(selectedDuration) DMG</strong>
+                    <span>+ @(selectedDuration >= 50 ? 10 : 5) MP</span>
+                    @if (Game.HasArcaneFocusBuff)
+                    {
+                        <span class="text-blue-300 font-bold">(2x XP!)</span>
+                    }
                 </span>
             </div>
 

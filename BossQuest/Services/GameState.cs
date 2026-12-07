@@ -18,6 +18,10 @@ public class GameState
 
     // Active buffs
     public bool HasArcaneFocusBuff { get; set; }
+    public bool HasStreakFreezeBuff { get; set; }
+    public bool HasAutoReviveBuff { get; set; }
+
+    public static readonly string[] AvailableClasses = { "Warrior", "Mage", "Healer", "Rogue" };
 
     public GameState()
     {
@@ -243,13 +247,16 @@ public class GameState
         if (CurrentUser.Class == "Mage" && isFocus)
             baseXp = (int)(baseXp * 1.3);
 
-        if (HasArcaneFocusBuff)
-        {
-            baseXp *= 2;
-            HasArcaneFocusBuff = false; // consumed
-        }
-
         return baseXp;
+    }
+
+    public int PreviewFocusDamage(int minutes)
+    {
+        int baseDmg = minutes >= 50 ? 55 : 30;
+        baseDmg += CurrentUser.Attack / 3;
+        double multiplier = 1.25; // critical strike
+        if (CurrentUser.Class == "Mage") multiplier *= 1.3;
+        return (int)(baseDmg * multiplier);
     }
 
     public void CompleteTask(Guid taskId)
@@ -300,15 +307,12 @@ public class GameState
         int minutes = ActiveFocusSession?.DurationMinutes ?? 25;
         string subject = ActiveFocusSession?.SubjectLabel ?? "Deep Focus";
 
-        int baseDmg = minutes >= 50 ? 55 : 30;
-        baseDmg += CurrentUser.Attack / 3;
-        double multiplier = 1.25; // critical strike
-        if (CurrentUser.Class == "Mage") multiplier *= 1.3;
-        int damage = (int)(baseDmg * multiplier);
-
+        int damage = PreviewFocusDamage(minutes);
         int mpRestore = minutes >= 50 ? 10 : 5;
         int xpEarn = minutes >= 50 ? 40 : 20;
+        int goldEarn = minutes >= 50 ? 15 : 8;
         if (CurrentUser.Class == "Mage") xpEarn = (int)(xpEarn * 1.3);
+        if (CurrentUser.Class == "Rogue") goldEarn = (int)(goldEarn * 1.25);
         if (HasArcaneFocusBuff)
         {
             xpEarn *= 2;
@@ -317,8 +321,9 @@ public class GameState
 
         CurrentUser.Mp = Math.Min(CurrentUser.Mp + mpRestore, CurrentUser.MaxMp);
         CurrentUser.Xp += xpEarn;
+        CurrentUser.Gold += goldEarn;
 
-        DealDamageToBoss(damage, $"⚡ {CurrentUser.Username} landed a CRITICAL STRIKE of {damage} DMG via Focus: '{subject}'! (+{mpRestore} MP)");
+        DealDamageToBoss(damage, $"⚡ {CurrentUser.Username} landed a CRITICAL STRIKE of {damage} DMG via Focus: '{subject}'! (+{mpRestore} MP, +{xpEarn} XP, +{goldEarn} Gold)");
 
         ActiveFocusSession = null;
         CheckLevelUp();
@@ -373,7 +378,7 @@ public class GameState
         if (ActiveEncounter == null || ActiveEncounter.IsDefeated) return;
 
         int attackPower = ActiveEncounter.Boss?.Attack ?? 15;
-        CurrentUser.Hp = Math.Max(1, CurrentUser.Hp - attackPower);
+        CurrentUser.Hp = Math.Max(0, CurrentUser.Hp - attackPower);
 
         if (CurrentParty != null)
         {
@@ -381,20 +386,63 @@ public class GameState
             {
                 if (member.Id != CurrentUser.Id)
                 {
-                    member.Hp = Math.Max(1, member.Hp - attackPower);
+                    member.Hp = Math.Max(0, member.Hp - attackPower);
                 }
             }
         }
 
-        CombatLog.Add(new CombatLogEntry
+        AddCombatLog("boss_attack", $"💥 {ActiveEncounter.Boss?.Name ?? "The Boss"} unleashes Retaliation! Everyone in the party took {attackPower} DMG!", attackPower);
+
+        if (CurrentUser.Hp <= 0)
         {
-            PartyId = CurrentParty?.Id ?? Guid.Empty,
-            EncounterId = ActiveEncounter.Id,
-            EventType = "boss_attack",
-            Message = $"💥 {ActiveEncounter.Boss?.Name ?? "The Boss"} unleashes Retaliation! Everyone in the party took {attackPower} DMG!",
-            Value = attackPower,
-            CreatedAt = DateTime.UtcNow
-        });
+            if (HasAutoReviveBuff)
+            {
+                HasAutoReviveBuff = false;
+                CurrentUser.Hp = Math.Max(1, CurrentUser.MaxHp / 2);
+                AddCombatLog("revive", $"🔥 Phoenix Feather Cape triggered! {CurrentUser.Username} auto-revived with {CurrentUser.Hp} HP!", CurrentUser.Hp, CurrentUser.Id, CurrentUser.Username);
+            }
+            else
+            {
+                AddCombatLog("player_down", $"💀 {CurrentUser.Username} has fallen! Drink a potion or use Healing Light to recover.", 0, CurrentUser.Id, CurrentUser.Username);
+            }
+        }
+
+        NotifyStateChanged();
+    }
+
+    public void StartNewDay()
+    {
+        var dailies = Tasks.Where(t => t.TaskType == TaskType.Daily).ToList();
+        var missedDailies = dailies.Where(t => !t.IsCompleted).ToList();
+
+        if (missedDailies.Count > 0)
+        {
+            if (HasStreakFreezeBuff)
+            {
+                HasStreakFreezeBuff = false;
+                AddCombatLog("revive", $"🛡️ Streak Freeze Shield activated! {missedDailies.Count} missed daily habit(s) were forgiven and your streak is safe.", 0, CurrentUser.Id, CurrentUser.Username);
+            }
+            else
+            {
+                CurrentUser.StreakDays = 0;
+                foreach (var missed in missedDailies)
+                {
+                    missed.StreakCount = 0;
+                }
+                AddCombatLog("boss_attack", $"⚠️ Midnight passed with {missedDailies.Count} incomplete daily habit(s)! Daily streaks reset.");
+                SimulateBossAttack();
+            }
+        }
+        else
+        {
+            AddCombatLog("revive", $"🌅 New day started! All {dailies.Count} daily habits completed yesterday — streaks preserved!", 0, CurrentUser.Id, CurrentUser.Username);
+        }
+
+        foreach (var daily in dailies)
+        {
+            daily.IsCompleted = false;
+            daily.CompletedAt = null;
+        }
 
         NotifyStateChanged();
     }
@@ -490,6 +538,10 @@ public class GameState
 
         if (inv.Item.IsConsumable)
         {
+            if (inv.Item.StatBonus.ContainsKey("hp_restore") && CurrentUser.Hp >= CurrentUser.MaxHp) return;
+            if (inv.Item.StatBonus.ContainsKey("streak_protection") && HasStreakFreezeBuff) return;
+            if (inv.Item.StatBonus.ContainsKey("auto_revive") && HasAutoReviveBuff) return;
+
             // Use consumable
             foreach (var kvp in inv.Item.StatBonus)
             {
@@ -497,30 +549,20 @@ public class GameState
                 {
                     case "hp_restore":
                         CurrentUser.Hp = Math.Min(CurrentUser.Hp + kvp.Value, CurrentUser.MaxHp);
-                        CombatLog.Add(new CombatLogEntry
-                        {
-                            PartyId = CurrentParty?.Id ?? Guid.Empty,
-                            UserId = CurrentUser.Id,
-                            Username = CurrentUser.Username,
-                            EventType = "heal",
-                            Message = $"🧪 {CurrentUser.Username} drank {inv.Item.Name} and recovered {kvp.Value} HP!",
-                            Value = kvp.Value,
-                            CreatedAt = DateTime.UtcNow
-                        });
+                        AddCombatLog("heal", $"🧪 {CurrentUser.Username} drank {inv.Item.Name} and recovered {kvp.Value} HP!", kvp.Value, CurrentUser.Id, CurrentUser.Username);
                         break;
                     case "xp_bonus":
                         CurrentUser.Xp += kvp.Value;
-                        CombatLog.Add(new CombatLogEntry
-                        {
-                            PartyId = CurrentParty?.Id ?? Guid.Empty,
-                            UserId = CurrentUser.Id,
-                            Username = CurrentUser.Username,
-                            EventType = "revive",
-                            Message = $"✨ {CurrentUser.Username} consumed {inv.Item.Name} and gained {kvp.Value} XP!",
-                            Value = kvp.Value,
-                            CreatedAt = DateTime.UtcNow
-                        });
+                        AddCombatLog("revive", $"✨ {CurrentUser.Username} consumed {inv.Item.Name} and gained {kvp.Value} XP!", kvp.Value, CurrentUser.Id, CurrentUser.Username);
                         CheckLevelUp();
+                        break;
+                    case "streak_protection":
+                        HasStreakFreezeBuff = true;
+                        AddCombatLog("revive", $"🛡️ {CurrentUser.Username} activated {inv.Item.Name}! Daily streak is shielded for the next missed day.", 0, CurrentUser.Id, CurrentUser.Username);
+                        break;
+                    case "auto_revive":
+                        HasAutoReviveBuff = true;
+                        AddCombatLog("revive", $"🔥 {CurrentUser.Username} equipped {inv.Item.Name}! Auto-revive is ready if HP hits 0.", 0, CurrentUser.Id, CurrentUser.Username);
                         break;
                 }
             }
@@ -689,6 +731,58 @@ public class GameState
         CurrentParty = null;
         ActiveEncounter = null;
         NotifyStateChanged();
+    }
+
+    public void SetClass(string className)
+    {
+        if (CurrentUser.Level < 3 || !AvailableClasses.Contains(className) || CurrentUser.Class == className)
+            return;
+
+        CurrentUser.Class = className;
+        if (className != "Mage")
+            HasArcaneFocusBuff = false;
+
+        AddCombatLog("skill_use", $"🎭 {CurrentUser.Username} switched class to {className} ({CurrentUser.ClassRoleTitle})!", 0, CurrentUser.Id, CurrentUser.Username);
+        NotifyStateChanged();
+    }
+
+    public void SignInDemo(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+
+        var cleanEmail = email.Trim();
+        if (!cleanEmail.Equals("helge@cit.edu", StringComparison.OrdinalIgnoreCase))
+        {
+            var namePart = cleanEmail.Split('@')[0];
+            if (!string.IsNullOrWhiteSpace(namePart))
+                CurrentUser.Username = char.ToUpper(namePart[0]) + namePart[1..];
+        }
+
+        AddCombatLog("revive", $"🔑 {CurrentUser.Username} entered the Arena!", 0, CurrentUser.Id, CurrentUser.Username);
+        NotifyStateChanged();
+    }
+
+    public void SignUpNewAdventurer(string username)
+    {
+        if (string.IsNullOrWhiteSpace(username)) return;
+        CurrentUser.Username = username.Trim();
+        AddCombatLog("revive", $"🛡️ Welcome, {CurrentUser.Username}! Your quest begins!", 0, CurrentUser.Id, CurrentUser.Username);
+        NotifyStateChanged();
+    }
+
+    private void AddCombatLog(string eventType, string message, int value = 0, Guid? userId = null, string? username = null)
+    {
+        CombatLog.Add(new CombatLogEntry
+        {
+            PartyId = CurrentParty?.Id ?? Guid.Empty,
+            EncounterId = ActiveEncounter?.Id,
+            UserId = userId,
+            Username = username,
+            EventType = eventType,
+            Message = message,
+            Value = value,
+            CreatedAt = DateTime.UtcNow
+        });
     }
 
     private void CheckLevelUp()

@@ -1,4 +1,5 @@
 @page "/auth"
+@inject GameState Game
 @inject NavigationManager Nav
 
 <PageTitle>BossQuest - Enter the Arena</PageTitle>
@@ -31,17 +32,25 @@
         <div class="grid grid-cols-2 p-1 bg-slate-800/80 rounded-2xl border border-slate-700/60 mb-6">
             <button id="tabLogin"
                     type="button"
-                    @onclick='() => activeTab = "login"'
+                    @onclick='() => SwitchTab("login")'
                     class="py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 @(activeTab == "login" ? "bg-purple-600 text-white shadow-md shadow-purple-600/30" : "text-slate-400 hover:text-white")">
                 <span>🔑</span> Enter Arena
             </button>
             <button id="tabSignUp"
                     type="button"
-                    @onclick='() => activeTab = "signup"'
+                    @onclick='() => SwitchTab("signup")'
                     class="py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 @(activeTab == "signup" ? "bg-purple-600 text-white shadow-md shadow-purple-600/30" : "text-slate-400 hover:text-white")">
                 <span>🛡️</span> New Adventurer
             </button>
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="mb-4 px-3.5 py-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 text-xs font-medium flex items-center gap-2">
+                <span>⚠️</span>
+                <span>@errorMessage</span>
+            </div>
+        }
 
         @if (activeTab == "login")
         {
@@ -201,14 +210,57 @@
     private string signupEmail = "";
     private string signupPassword = "";
     private string signupConfirmPassword = "";
+    private string? errorMessage;
+
+    private void SwitchTab(string tab)
+    {
+        activeTab = tab;
+        errorMessage = null;
+    }
 
     private void HandleLogin()
     {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(loginEmail) || !loginEmail.Contains('@'))
+        {
+            errorMessage = "Please enter a valid student email address.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(loginPassword))
+        {
+            errorMessage = "Please enter your password.";
+            return;
+        }
+
+        Game.SignInDemo(loginEmail);
         Nav.NavigateTo("/");
     }
 
     private void HandleSignUp()
     {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(signupUsername) || signupUsername.Trim().Length < 2)
+        {
+            errorMessage = "Hero username must be at least 2 characters.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(signupEmail) || !signupEmail.Contains('@'))
+        {
+            errorMessage = "Please enter a valid student email address.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(signupPassword) || signupPassword.Length < 6)
+        {
+            errorMessage = "Password must be at least 6 characters.";
+            return;
+        }
+        if (signupPassword != signupConfirmPassword)
+        {
+            errorMessage = "Passwords do not match.";
+            return;
+        }
+
+        Game.SignUpNewAdventurer(signupUsername);
         Nav.NavigateTo("/");
     }
 }

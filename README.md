@@ -14,7 +14,7 @@ A gamified student productivity web application inspired by Habitica, tailored s
 cd BossQuest
 dotnet run
 ```
-Then navigate to the displayed localhost URL (typically `http://localhost:5000` or `https://localhost:5001`).
+Then navigate to the displayed localhost URL (typically `http://localhost:5280` or `https://localhost:7170`).
 
 ---
 
