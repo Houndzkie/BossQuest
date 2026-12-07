@@ -13,7 +13,7 @@ CREATE SCHEMA IF NOT EXISTS private;
 -- ============================================================
 CREATE TABLE public.profiles (
     id              UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    username        TEXT UNIQUE NOT NULL,
+    username        TEXT NOT NULL,
     avatar_url      TEXT DEFAULT '/images/avatars/default.png',
     class           TEXT DEFAULT 'None' CHECK (class IN ('None','Warrior','Mage','Healer','Rogue')),
     level           INT  DEFAULT 1  CHECK (level >= 1),
@@ -180,6 +180,7 @@ CREATE TABLE public.inventory (
 -- 10. INDEXES – foreign keys & RLS filter columns
 -- ============================================================
 CREATE INDEX idx_profiles_party_id           ON public.profiles (party_id);
+CREATE UNIQUE INDEX idx_profiles_username_lower ON public.profiles (lower(username));
 CREATE INDEX idx_parties_leader_id           ON public.parties (leader_id);
 CREATE INDEX idx_parties_active_boss_id      ON public.parties (active_boss_id);
 CREATE INDEX idx_boss_encounters_party_id    ON public.boss_encounters (party_id);
@@ -383,7 +384,7 @@ CREATE POLICY "Users can delete own inventory"
 -- 14. FUNCTIONS & TRIGGERS
 -- ============================================================
 
--- Auto-create profile on sign-up (collision-safe username, fixed search_path)
+-- Auto-create profile on sign-up; username uniqueness is case-insensitive.
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -397,8 +398,12 @@ BEGIN
     requested_name := NULLIF(trim(NEW.raw_user_meta_data->>'username'), '');
     final_name := COALESCE(requested_name, 'Adventurer_' || substr(NEW.id::text, 1, 6));
 
-    IF EXISTS (SELECT 1 FROM public.profiles WHERE username = final_name) THEN
-        final_name := final_name || '_' || substr(NEW.id::text, 1, 6);
+    IF requested_name IS NOT NULL AND requested_name !~ '^[A-Za-z0-9][A-Za-z0-9_-]{1,23}$' THEN
+        RAISE EXCEPTION 'Username must be 2-24 characters and use letters, numbers, underscores, or hyphens.';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.profiles WHERE lower(username) = lower(final_name)) THEN
+        RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'Username is already taken.';
     END IF;
 
     INSERT INTO public.profiles (id, username)

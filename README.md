@@ -64,6 +64,12 @@ The database schema is provided in `supabase_schema.sql`. It includes:
 7. `shop_items` & `inventory` — Gear, potions, and equip state.
 8. Full Row Level Security (RLS) policies and Realtime publication configuration.
 
+### Username-only authentication
+
+The login and registration screens use a username and password. Supabase Auth still requires an email identifier internally, so BossQuest maps each username to a reserved, non-deliverable `login.bossquest.invalid` address. Usernames must be 2-24 characters, start with a letter or number, and contain only letters, numbers, underscores, or hyphens.
+
+For username-only registration to return an authenticated session, disable email confirmation in the Supabase Dashboard under **Authentication → Providers → Email**. No real email address is collected or used for account recovery.
+
 ---
 
 ## 🧪 Explicit Testing IDs Reference
@@ -80,4 +86,4 @@ The database schema is provided in `supabase_schema.sql`. It includes:
 | **Boss Arena** | `textviewBossHp`, `buttonOpenParty`, `buttonOpenBestiary`, `listCombatLog` | Boss battle views |
 | **Party Lobby** | `buttonCreateParty`, `buttonJoinParty`, `buttonLeaveParty`, `buttonCopyInviteCode` | Co-op lobby |
 | **Shop & Tavern** | `textviewShopGold`, `tabShopAll`..., `buttonBuyItem_{name}`, `buttonEquipItem_{name}` | Shop & Inventory |
-| **Auth Page** | `tabLogin`, `tabSignUp`, `edittextEmail`, `edittextPassword`, `buttonLogin`, `buttonSignUp` | Authentication |
+| **Auth Page** | `tabLogin`, `tabSignUp`, `edittextLoginUsername`, `edittextPassword`, `edittextSignupUsername`, `edittextSignupPassword`, `buttonLogin`, `buttonSignUp` | Authentication |

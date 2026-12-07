@@ -57,12 +57,13 @@
             <div class="space-y-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                        Student Email
+                        Hero Username
                     </label>
-                    <input id="edittextEmail"
-                           type="email"
-                           @bind="loginEmail"
-                           placeholder="helge@cit.edu"
+                    <input id="edittextLoginUsername"
+                           type="text"
+                           @bind="loginUsername"
+                           autocomplete="username"
+                           placeholder="Houndzkie"
                            class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
                 </div>
 
@@ -73,6 +74,7 @@
                     <input id="edittextPassword"
                            type="password"
                            @bind="loginPassword"
+                           autocomplete="current-password"
                            placeholder="••••••••"
                            class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
                 </div>
@@ -104,21 +106,12 @@
                     <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
                         Hero Username
                     </label>
-                    <input id="edittextUsername"
+                    <input id="edittextSignupUsername"
                            type="text"
                            @bind="signupUsername"
+                           autocomplete="username"
+                           maxlength="24"
                            placeholder="e.g. Houndzkie"
-                           class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
-                </div>
-
-                <div>
-                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                        Email
-                    </label>
-                    <input id="edittextSignupEmail"
-                           type="email"
-                           @bind="signupEmail"
-                           placeholder="you@cit.edu"
                            class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
                 </div>
 
@@ -129,17 +122,7 @@
                     <input id="edittextSignupPassword"
                            type="password"
                            @bind="signupPassword"
-                           placeholder="••••••••"
-                           class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
-                </div>
-
-                <div>
-                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                        Confirm Password
-                    </label>
-                    <input id="edittextConfirmPassword"
-                           type="password"
-                           @bind="signupConfirmPassword"
+                           autocomplete="new-password"
                            placeholder="••••••••"
                            class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
                 </div>
@@ -210,13 +193,11 @@
 
 @code {
     private string activeTab = "login";
-    private string loginEmail = "";
+    private string loginUsername = "";
     private string loginPassword = "";
 
     private string signupUsername = "";
-    private string signupEmail = "";
     private string signupPassword = "";
-    private string signupConfirmPassword = "";
     private string? errorMessage;
     private bool isSubmitting;
 
@@ -244,9 +225,9 @@
     private async Task HandleLogin()
     {
         errorMessage = null;
-        if (string.IsNullOrWhiteSpace(loginEmail) || !loginEmail.Contains('@'))
+        if (!SupabaseService.IsValidUsername(loginUsername))
         {
-            errorMessage = "Please enter a valid email address.";
+            errorMessage = "Username must be 2-24 characters and use letters, numbers, underscores, or hyphens.";
             return;
         }
         if (string.IsNullOrWhiteSpace(loginPassword))
@@ -256,7 +237,7 @@
         }
 
         isSubmitting = true;
-        var (ok, error) = await Game.SignInWithSupabaseAsync(loginEmail, loginPassword);
+        var (ok, error) = await Game.SignInWithSupabaseAsync(loginUsername.Trim(), loginPassword);
         isSubmitting = false;
 
         if (!ok)
@@ -272,14 +253,9 @@
     {
         errorMessage = null;
         var cleanUser = signupUsername.Trim();
-        if (cleanUser.Length < 2)
+        if (!SupabaseService.IsValidUsername(cleanUser))
         {
-            errorMessage = "Hero username must be at least 2 characters.";
-            return;
-        }
-        if (string.IsNullOrWhiteSpace(signupEmail) || !signupEmail.Contains('@'))
-        {
-            errorMessage = "Please enter a valid email address.";
+            errorMessage = "Username must be 2-24 characters and use letters, numbers, underscores, or hyphens.";
             return;
         }
         if (string.IsNullOrWhiteSpace(signupPassword) || signupPassword.Length < 6)
@@ -287,14 +263,8 @@
             errorMessage = "Password must be at least 6 characters.";
             return;
         }
-        if (signupPassword != signupConfirmPassword)
-        {
-            errorMessage = "Passwords do not match.";
-            return;
-        }
-
         isSubmitting = true;
-        var (ok, error) = await Game.SignUpWithSupabaseAsync(signupEmail, signupPassword, cleanUser);
+        var (ok, error) = await Game.SignUpWithSupabaseAsync(cleanUser, signupPassword);
         isSubmitting = false;
 
         if (!ok)

@@ -53,10 +53,10 @@ public class GameState
         NotifyStateChanged();
     }
 
-    public async Task<(bool Ok, string? Error)> SignInWithSupabaseAsync(string email, string password)
+    public async Task<(bool Ok, string? Error)> SignInWithSupabaseAsync(string username, string password)
     {
         LastError = null;
-        var (ok, error) = await _supabase.SignInAsync(email, password);
+        var (ok, error) = await _supabase.SignInAsync(username, password);
         if (!ok) return (false, error);
 
         IsDemoMode = false;
@@ -69,10 +69,10 @@ public class GameState
         return (true, null);
     }
 
-    public async Task<(bool Ok, string? Error)> SignUpWithSupabaseAsync(string email, string password, string username)
+    public async Task<(bool Ok, string? Error)> SignUpWithSupabaseAsync(string username, string password)
     {
         LastError = null;
-        var (ok, error) = await _supabase.SignUpAsync(email, password, username);
+        var (ok, error) = await _supabase.SignUpAsync(username, password);
         if (!ok) return (false, error);
 
         IsDemoMode = false;

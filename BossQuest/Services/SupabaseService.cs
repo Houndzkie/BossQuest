@@ -79,13 +79,25 @@ public class SupabaseService
         }
     }
 
-    public async Task<(bool Ok, string? Error)> SignUpAsync(string email, string password, string username)
+    public static bool IsValidUsername(string username)
+    {
+        var value = username.Trim();
+        return value.Length is >= 2 and <= 24
+            && char.IsAsciiLetterOrDigit(value[0])
+            && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-');
+    }
+
+    private static string ToAuthEmail(string username)
+        => $"{username.Trim().ToLowerInvariant()}@login.bossquest.invalid";
+
+    public async Task<(bool Ok, string? Error)> SignUpAsync(string username, string password)
     {
         if (!IsConfigured) return (false, "Supabase is not configured.");
+        if (!IsValidUsername(username)) return (false, "Username must be 2-24 characters and use letters, numbers, underscores, or hyphens.");
 
         var payload = new
         {
-            email = email.Trim(),
+            email = ToAuthEmail(username),
             password,
             data = new { username = username.Trim() }
         };
@@ -104,23 +116,24 @@ public class SupabaseService
         }
 
         // Try immediate sign-in; if Supabase still enforces email confirmation server-side, explain how to turn it off.
-        var (signInOk, signInError) = await SignInAsync(email, password);
+        var (signInOk, signInError) = await SignInAsync(username, password);
         if (signInOk)
             return (true, null);
 
-        return (false, $"Supabase has 'Confirm email' enabled ({signInError}). Disable 'Confirm email' in Supabase Dashboard -> Authentication -> Providers -> Email, then try with a fresh email or delete the unconfirmed user.");
+        return (false, $"Username-only accounts use non-deliverable internal addresses. Disable email confirmation in Supabase Dashboard -> Authentication -> Providers -> Email, then try again. ({signInError})");
     }
 
-    public async Task<(bool Ok, string? Error)> SignInAsync(string email, string password)
+    public async Task<(bool Ok, string? Error)> SignInAsync(string username, string password)
     {
         if (!IsConfigured) return (false, "Supabase is not configured.");
+        if (!IsValidUsername(username)) return (false, "Username must be 2-24 characters and use letters, numbers, underscores, or hyphens.");
 
-        var payload = new { email = email.Trim(), password };
+        var payload = new { email = ToAuthEmail(username), password };
         var resp = await SendAuthAsync(HttpMethod.Post, "/auth/v1/token?grant_type=password", payload, includeBearer: false);
         var body = await resp.Content.ReadAsStringAsync();
 
         if (!resp.IsSuccessStatusCode)
-            return (false, ExtractError(body, "Invalid email or password."));
+            return (false, ExtractError(body, "Invalid username or password."));
 
         var auth = JsonSerializer.Deserialize<AuthTokenResponse>(body, JsonOpts);
         if (auth == null || string.IsNullOrWhiteSpace(auth.AccessToken) || auth.User == null)
