@@ -57,12 +57,12 @@
             <div class="space-y-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                        Hero Username (or Email)
+                        Student Email
                     </label>
                     <input id="edittextEmail"
-                           type="text"
-                           @bind="loginIdentifier"
-                           placeholder="e.g. Houndzkie"
+                           type="email"
+                           @bind="loginEmail"
+                           placeholder="helge@cit.edu"
                            class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
                 </div>
 
@@ -108,6 +108,17 @@
                            type="text"
                            @bind="signupUsername"
                            placeholder="e.g. Houndzkie"
+                           class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                        Email
+                    </label>
+                    <input id="edittextSignupEmail"
+                           type="email"
+                           @bind="signupEmail"
+                           placeholder="you@cit.edu"
                            class="w-full bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50" />
                 </div>
 
@@ -199,10 +210,11 @@
 
 @code {
     private string activeTab = "login";
-    private string loginIdentifier = "";
+    private string loginEmail = "";
     private string loginPassword = "";
 
     private string signupUsername = "";
+    private string signupEmail = "";
     private string signupPassword = "";
     private string signupConfirmPassword = "";
     private string? errorMessage;
@@ -229,30 +241,12 @@
         Nav.NavigateTo("/");
     }
 
-    private static string ResolveAuthEmail(string identifier)
-    {
-        var trimmed = identifier.Trim();
-        if (trimmed.Contains('@'))
-            return trimmed.ToLowerInvariant();
-
-        var sanitized = new string(trimmed
-            .ToLowerInvariant()
-            .Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_')
-            .ToArray())
-            .Trim('_');
-
-        if (string.IsNullOrEmpty(sanitized))
-            sanitized = "user_" + Math.Abs(trimmed.GetHashCode());
-
-        return $"{sanitized}@bossquest.app";
-    }
-
     private async Task HandleLogin()
     {
         errorMessage = null;
-        if (string.IsNullOrWhiteSpace(loginIdentifier) || loginIdentifier.Trim().Length < 2)
+        if (string.IsNullOrWhiteSpace(loginEmail) || !loginEmail.Contains('@'))
         {
-            errorMessage = "Please enter your hero username or email.";
+            errorMessage = "Please enter a valid email address.";
             return;
         }
         if (string.IsNullOrWhiteSpace(loginPassword))
@@ -262,13 +256,12 @@
         }
 
         isSubmitting = true;
-        var authEmail = ResolveAuthEmail(loginIdentifier);
-        var (ok, error) = await Game.SignInWithSupabaseAsync(authEmail, loginPassword);
+        var (ok, error) = await Game.SignInWithSupabaseAsync(loginEmail, loginPassword);
         isSubmitting = false;
 
         if (!ok)
         {
-            errorMessage = error ?? "Invalid username or password.";
+            errorMessage = error ?? "Invalid email or password.";
             return;
         }
 
@@ -284,9 +277,9 @@
             errorMessage = "Hero username must be at least 2 characters.";
             return;
         }
-        if (cleanUser.Contains('@'))
+        if (string.IsNullOrWhiteSpace(signupEmail) || !signupEmail.Contains('@'))
         {
-            errorMessage = "Enter a hero username only (no '@' needed).";
+            errorMessage = "Please enter a valid email address.";
             return;
         }
         if (string.IsNullOrWhiteSpace(signupPassword) || signupPassword.Length < 6)
@@ -301,8 +294,7 @@
         }
 
         isSubmitting = true;
-        var authEmail = ResolveAuthEmail(cleanUser);
-        var (ok, error) = await Game.SignUpWithSupabaseAsync(authEmail, signupPassword, cleanUser);
+        var (ok, error) = await Game.SignUpWithSupabaseAsync(signupEmail, signupPassword, cleanUser);
         isSubmitting = false;
 
         if (!ok)
