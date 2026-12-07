@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BossQuest")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cc74e71881459abfdd9981dfa3c2651387e8fe65")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+455b3c5e2815e50f0085904f129cbfb8662be13d")]
 [assembly: System.Reflection.AssemblyProductAttribute("BossQuest")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BossQuest")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
