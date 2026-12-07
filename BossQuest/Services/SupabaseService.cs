@@ -79,9 +79,9 @@ public class SupabaseService
         }
     }
 
-    public async Task<(bool Ok, bool NeedsEmailConfirmation, string? Error)> SignUpAsync(string email, string password, string username)
+    public async Task<(bool Ok, string? Error)> SignUpAsync(string email, string password, string username)
     {
-        if (!IsConfigured) return (false, false, "Supabase is not configured.");
+        if (!IsConfigured) return (false, "Supabase is not configured.");
 
         var payload = new
         {
@@ -94,17 +94,21 @@ public class SupabaseService
         var body = await resp.Content.ReadAsStringAsync();
 
         if (!resp.IsSuccessStatusCode)
-            return (false, false, ExtractError(body, "Sign up failed."));
+            return (false, ExtractError(body, "Sign up failed."));
 
         var auth = JsonSerializer.Deserialize<AuthTokenResponse>(body, JsonOpts);
         if (auth != null && !string.IsNullOrWhiteSpace(auth.AccessToken) && auth.User != null)
         {
             await SaveSessionAsync(auth);
-            return (true, false, null);
+            return (true, null);
         }
 
-        // Email confirmation enabled on project
-        return (true, true, null);
+        // Try immediate sign-in; if Supabase still enforces email confirmation server-side, explain how to turn it off.
+        var (signInOk, signInError) = await SignInAsync(email, password);
+        if (signInOk)
+            return (true, null);
+
+        return (false, $"Supabase has 'Confirm email' enabled ({signInError}). Disable 'Confirm email' in Supabase Dashboard -> Authentication -> Providers -> Email, then try with a fresh email or delete the unconfirmed user.");
     }
 
     public async Task<(bool Ok, string? Error)> SignInAsync(string email, string password)

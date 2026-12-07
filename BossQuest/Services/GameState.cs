@@ -69,20 +69,20 @@ public class GameState
         return (true, null);
     }
 
-    public async Task<(bool Ok, bool NeedsConfirmation, string? Error)> SignUpWithSupabaseAsync(string email, string password, string username)
+    public async Task<(bool Ok, string? Error)> SignUpWithSupabaseAsync(string email, string password, string username)
     {
         LastError = null;
-        var (ok, needsConfirm, error) = await _supabase.SignUpAsync(email, password, username);
-        if (!ok) return (false, false, error);
-
-        if (needsConfirm)
-            return (true, true, null);
+        var (ok, error) = await _supabase.SignUpAsync(email, password, username);
+        if (!ok) return (false, error);
 
         IsDemoMode = false;
         IsInitialized = true;
         await LoadFromSupabaseAsync();
+        if (!string.IsNullOrWhiteSpace(LastError))
+            return (false, LastError);
+
         NotifyStateChanged();
-        return (true, false, null);
+        return (true, null);
     }
 
     public void EnterDemoMode()

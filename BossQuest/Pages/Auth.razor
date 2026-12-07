@@ -52,14 +52,6 @@
             </div>
         }
 
-        @if (!string.IsNullOrWhiteSpace(infoMessage))
-        {
-            <div class="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2">
-                <span>✉️</span>
-                <span>@infoMessage</span>
-            </div>
-        }
-
         @if (activeTab == "login")
         {
             <div class="space-y-4">
@@ -226,7 +218,6 @@
     private string signupPassword = "";
     private string signupConfirmPassword = "";
     private string? errorMessage;
-    private string? infoMessage;
     private bool isSubmitting;
 
     protected override async Task OnInitializedAsync()
@@ -242,7 +233,6 @@
     {
         activeTab = tab;
         errorMessage = null;
-        infoMessage = null;
     }
 
     private void EnterDemo()
@@ -254,7 +244,6 @@
     private async Task HandleLogin()
     {
         errorMessage = null;
-        infoMessage = null;
         if (string.IsNullOrWhiteSpace(loginEmail) || !loginEmail.Contains('@'))
         {
             errorMessage = "Please enter a valid student email address.";
@@ -282,7 +271,6 @@
     private async Task HandleSignUp()
     {
         errorMessage = null;
-        infoMessage = null;
         if (string.IsNullOrWhiteSpace(signupUsername) || signupUsername.Trim().Length < 2)
         {
             errorMessage = "Hero username must be at least 2 characters.";
@@ -305,20 +293,12 @@
         }
 
         isSubmitting = true;
-        var (ok, needsConfirmation, error) = await Game.SignUpWithSupabaseAsync(signupEmail, signupPassword, signupUsername);
+        var (ok, error) = await Game.SignUpWithSupabaseAsync(signupEmail, signupPassword, signupUsername);
         isSubmitting = false;
 
         if (!ok)
         {
             errorMessage = error ?? "Sign up failed.";
-            return;
-        }
-
-        if (needsConfirmation)
-        {
-            infoMessage = "Account created! Check your email to confirm your account, then sign in.";
-            activeTab = "login";
-            loginEmail = signupEmail;
             return;
         }
 
