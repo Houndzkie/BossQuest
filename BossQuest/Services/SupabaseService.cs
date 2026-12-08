@@ -30,6 +30,8 @@ public class SupabaseService
     public SupabaseSession? CurrentSession { get; private set; }
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_baseUrl) && !string.IsNullOrWhiteSpace(_publishableKey);
     public bool IsAuthenticated => CurrentSession != null && !string.IsNullOrWhiteSpace(CurrentSession.AccessToken);
+    public string RealtimeEndpoint => _baseUrl;
+    public string PublishableKey => _publishableKey;
 
     public SupabaseService(HttpClient http, IJSRuntime js, IConfiguration config)
     {

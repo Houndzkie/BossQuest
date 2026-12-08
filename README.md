@@ -64,6 +64,8 @@ The database schema is provided in `supabase_schema.sql`. It includes:
 7. `shop_items` & `inventory` — Gear, potions, and equip state.
 8. Full Row Level Security (RLS) policies and Realtime publication configuration.
 
+Authenticated party sessions subscribe to Supabase Realtime for party profiles, boss encounters, and combat logs. Changes trigger a fresh state load in connected clients; the Demo Mode remains local-only. These tables must be in the `supabase_realtime` publication, as configured in `supabase_schema.sql`.
+
 ### Username-only authentication
 
 The login and registration screens use a username and password. Supabase Auth still requires an email identifier internally, so BossQuest maps each username to a reserved, non-deliverable `login.bossquest.invalid` address. Usernames must be 2-24 characters, start with a letter or number, and contain only letters, numbers, underscores, or hyphens.

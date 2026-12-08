@@ -1,11 +1,19 @@
 using System.Text.Json;
 using BossQuest.Models;
+using Microsoft.JSInterop;
 
 namespace BossQuest.Services;
 
-public class GameState
+public class GameState : IAsyncDisposable
 {
     private readonly SupabaseService _supabase;
+    private readonly IJSRuntime _js;
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private IJSObjectReference? _realtimeModule;
+    private IJSObjectReference? _realtimeSubscription;
+    private DotNetObjectReference<GameState>? _realtimeCallback;
+    private Guid? _realtimePartyId;
+    private bool _disposed;
 
     public event Action? OnStateChanged;
 
@@ -14,6 +22,8 @@ public class GameState
     public bool IsAuthenticated => _supabase.IsAuthenticated;
     public bool HasAccess => IsAuthenticated || IsDemoMode;
     public bool IsBusy { get; private set; }
+    public bool IsRealtimeConnected { get; private set; }
+    public string? RealtimeError { get; private set; }
     public string? LastError { get; set; }
 
     public CharacterProfile CurrentUser { get; private set; } = new();
@@ -33,9 +43,10 @@ public class GameState
 
     public static readonly string[] AvailableClasses = { "Warrior", "Mage", "Healer", "Rogue" };
 
-    public GameState(SupabaseService supabase)
+    public GameState(SupabaseService supabase, IJSRuntime js)
     {
         _supabase = supabase;
+        _js = js;
         SeedDemoData();
     }
 
@@ -88,6 +99,7 @@ public class GameState
     public void EnterDemoMode()
     {
         LastError = null;
+        RealtimeError = null;
         IsDemoMode = true;
         IsInitialized = true;
         SeedDemoData();
@@ -98,6 +110,8 @@ public class GameState
     {
         LastError = null;
         IsDemoMode = false;
+        RealtimeError = null;
+        await StopRealtimeSubscriptionAsync();
         await _supabase.SignOutAsync();
         SeedDemoData();
         IsInitialized = true;
@@ -106,7 +120,9 @@ public class GameState
 
     public async Task LoadFromSupabaseAsync()
     {
-        if (!IsAuthenticated) return;
+        if (!IsAuthenticated || _disposed) return;
+
+        await _loadLock.WaitAsync();
 
         try
         {
@@ -234,9 +250,142 @@ public class GameState
         finally
         {
             IsBusy = false;
-            NotifyStateChanged();
+            try
+            {
+                await SynchronizeRealtimeSubscriptionAsync();
+            }
+            finally
+            {
+                _loadLock.Release();
+                NotifyStateChanged();
+            }
         }
     }
+
+    [JSInvokable]
+    public async Task HandleRealtimeUpdate()
+    {
+        if (!_disposed && IsAuthenticated && !IsDemoMode)
+            await LoadFromSupabaseAsync();
+    }
+
+    [JSInvokable]
+    public Task HandleRealtimeStatus(string status, string? detail)
+    {
+        if (_disposed)
+            return Task.CompletedTask;
+
+        IsRealtimeConnected = status == "connected";
+        RealtimeError = status is "error" or "reconnecting" ? detail : null;
+        NotifyStateChanged();
+        return Task.CompletedTask;
+    }
+
+    [JSInvokable]
+    public async Task<RealtimeSession?> RefreshRealtimeSession()
+    {
+        if (_disposed || !_supabase.IsAuthenticated)
+            return null;
+
+        if (!await _supabase.RefreshSessionAsync() || _supabase.CurrentSession is not { } session)
+            return null;
+
+        return new RealtimeSession(session.AccessToken, session.ExpiresAtUnix);
+    }
+
+    private async Task SynchronizeRealtimeSubscriptionAsync()
+    {
+        var partyId = IsAuthenticated && !IsDemoMode ? CurrentParty?.Id : null;
+        if (partyId == _realtimePartyId && _realtimeSubscription != null)
+            return;
+
+        await StopRealtimeSubscriptionAsync();
+        if (!partyId.HasValue || _disposed || _supabase.CurrentSession == null)
+        {
+            RealtimeError = null;
+            return;
+        }
+
+        try
+        {
+            _realtimeModule ??= await _js.InvokeAsync<IJSObjectReference>("import", "./js/supabaseRealtime.js");
+            _realtimeCallback ??= DotNetObjectReference.Create(this);
+            var session = _supabase.CurrentSession;
+            _realtimeSubscription = await _realtimeModule.InvokeAsync<IJSObjectReference>(
+                "subscribe",
+                _supabase.RealtimeEndpoint,
+                _supabase.PublishableKey,
+                session.AccessToken,
+                session.ExpiresAtUnix,
+                partyId.Value.ToString(),
+                _realtimeCallback);
+            _realtimePartyId = partyId;
+            RealtimeError = null;
+        }
+        catch (JSException ex)
+        {
+            RealtimeError = $"Live party updates could not start: {ex.Message}";
+            IsRealtimeConnected = false;
+        }
+    }
+
+    private async Task StopRealtimeSubscriptionAsync()
+    {
+        var subscription = _realtimeSubscription;
+        _realtimeSubscription = null;
+        _realtimePartyId = null;
+        IsRealtimeConnected = false;
+
+        if (subscription == null)
+            return;
+
+        try
+        {
+            await subscription.InvokeVoidAsync("stop");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        finally
+        {
+            try
+            {
+                await subscription.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        await _loadLock.WaitAsync();
+        try
+        {
+            await StopRealtimeSubscriptionAsync();
+            _realtimeCallback?.Dispose();
+            if (_realtimeModule != null)
+            {
+                try
+                {
+                    await _realtimeModule.DisposeAsync();
+                }
+                catch (JSDisconnectedException)
+                {
+                }
+            }
+        }
+        finally
+        {
+            _loadLock.Release();
+        }
+    }
+
+    public sealed record RealtimeSession(string AccessToken, long ExpiresAtUnix);
 
     private async Task RunRemoteAsync(Func<Task> remoteCall)
     {

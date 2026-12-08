@@ -44,6 +44,13 @@ else
                 <span class="text-[10px] font-semibold @(Game.IsAuthenticated ? "text-emerald-400" : "text-purple-300")">
                     @(Game.IsAuthenticated ? "● Supabase Live" : "● Demo Mode")
                 </span>
+                @if (Game.IsAuthenticated && Game.CurrentParty != null)
+                {
+                    <span class="text-[10px] font-semibold @(Game.IsRealtimeConnected ? "text-emerald-400" : "text-amber-300")"
+                          title="Live party updates">
+                        @(Game.IsRealtimeConnected ? "● Party live" : "● Party connecting")
+                    </span>
+                }
             </div>
 
             <!-- Right Quick Actions -->
@@ -69,6 +76,15 @@ else
                 <div class="bg-red-950/60 border border-red-500/40 text-red-200 px-4 py-2.5 rounded-xl text-xs flex items-center justify-between gap-3">
                     <span>⚠️ @Game.LastError</span>
                     <button type="button" @onclick="() => Game.LastError = null" class="text-red-300 hover:text-white font-bold">✕</button>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Game.RealtimeError))
+        {
+            <div class="max-w-[1720px] mx-auto w-full px-4 md:px-6 pt-4">
+                <div class="bg-amber-950/60 border border-amber-500/40 text-amber-200 px-4 py-2.5 rounded-xl text-xs">
+                    Live party updates: @Game.RealtimeError
                 </div>
             </div>
         }
